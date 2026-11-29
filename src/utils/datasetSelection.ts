@@ -38,6 +38,37 @@ export function pickPreferredDatasetId(
   return datasets[0].id;
 }
 
+export function pickEvaluationForDataset<T extends { id: string; datasetId: string }>(
+  evaluations: T[],
+  datasetId: string | null | undefined,
+  currentActiveId?: string | null
+): T | null {
+  if (evaluations.length === 0) return null;
+  if (!datasetId) {
+    return (
+      (currentActiveId
+        ? evaluations.find((ev) => ev.id === currentActiveId)
+        : null) ?? evaluations[0]
+    );
+  }
+  const matching = evaluations.filter((ev) => ev.datasetId === datasetId);
+  if (matching.length === 0) return null;
+  if (currentActiveId) {
+    const currentMatch = matching.find((ev) => ev.id === currentActiveId);
+    if (currentMatch) return currentMatch;
+  }
+  return matching[0];
+}
+
+export function filterEvaluationsForDataset<T extends { datasetId: string }>(
+  evaluations: T[],
+  datasetId: string | null | undefined,
+  showAllDatasets: boolean
+): T[] {
+  if (showAllDatasets || !datasetId) return evaluations;
+  return evaluations.filter((ev) => ev.datasetId === datasetId);
+}
+
 export function buildExperimentDefaultsFromDataset(
   dataset: Pick<DatasetRecord, 'name' | 'format' | 'rowCount' | 'columnCount'> | null | undefined,
   method: TrainingMethod

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   buildExperimentDefaultsFromDataset,
   buildPlaygroundPresetsFromDataset,
+  filterEvaluationsForDataset,
+  pickEvaluationForDataset,
   pickPreferredDatasetId,
 } from './datasetSelection';
 
@@ -36,6 +38,42 @@ test('pickPreferredDatasetId falls back to first dataset when none are training_
     { id: 'ds_validated', status: 'validated' as const },
   ];
   assert.equal(pickPreferredDatasetId(datasets), 'ds_uploaded');
+});
+
+test('pickEvaluationForDataset scopes active evaluation report strictly to selected dataset', () => {
+  const evals = [
+    { id: 'eval_old', datasetId: 'ds_banking' },
+    { id: 'eval_custom_1', datasetId: 'ds_device_csv' },
+    { id: 'eval_custom_2', datasetId: 'ds_device_csv' },
+  ];
+  assert.equal(pickEvaluationForDataset(evals, 'ds_device_csv')?.id, 'eval_custom_1');
+  assert.equal(
+    pickEvaluationForDataset(evals, 'ds_device_csv', 'eval_custom_2')?.id,
+    'eval_custom_2'
+  );
+  // Stale evaluation ID from a different dataset must not leak into a newly imported dataset
+  assert.equal(pickEvaluationForDataset(evals, 'ds_new_import', 'eval_old'), null);
+  assert.equal(pickEvaluationForDataset(evals, 'ds_device_csv', 'eval_old')?.id, 'eval_custom_1');
+});
+
+test('filterEvaluationsForDataset filters to active dataset unless showAllDatasets is enabled', () => {
+  const evals = [
+    { id: 'e1', datasetId: 'ds_a' },
+    { id: 'e2', datasetId: 'ds_b' },
+    { id: 'e3', datasetId: 'ds_a' },
+  ];
+  assert.deepEqual(
+    filterEvaluationsForDataset(evals, 'ds_a', false).map((e) => e.id),
+    ['e1', 'e3']
+  );
+  assert.deepEqual(
+    filterEvaluationsForDataset(evals, 'ds_c', false).map((e) => e.id),
+    []
+  );
+  assert.deepEqual(
+    filterEvaluationsForDataset(evals, 'ds_c', true).map((e) => e.id),
+    ['e1', 'e2', 'e3']
+  );
 });
 
 test('buildExperimentDefaultsFromDataset reflects imported dataset name, format, and training method', () => {

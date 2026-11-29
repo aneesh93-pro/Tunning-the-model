@@ -713,11 +713,14 @@ export class LoRANeuralEngine {
       const ex = testExamples[idx];
       const pred = this.predict(ex.promptText, applyAdapter);
       const targetLabel = this.taskType === 'classification' ? ex.targetText : ex.id;
-      const targetIdx = this.labelToIdx.get(targetLabel) ?? 0;
+      const mappedIdx = this.labelToIdx.get(targetLabel);
 
       const { x } = this.encodeFeatures(ex.promptText);
       const { probs } = this.forward(x, { applyAdapter, training: false });
-      const loss = this.computeLoss(probs, targetIdx);
+      const loss =
+        mappedIdx !== undefined
+          ? this.computeLoss(probs, mappedIdx)
+          : -Math.log(1e-4);
 
       totalLoss += loss;
       totalLatency += pred.latencyMs;

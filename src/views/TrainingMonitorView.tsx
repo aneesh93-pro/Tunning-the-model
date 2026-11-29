@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Database,
   Download,
+  FileSpreadsheet,
   FlaskConical,
   Pause,
   Play,
@@ -26,6 +27,10 @@ import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { mapExperimentStatusToOrbState } from '@/utils/aiOrbState';
 import { api } from '../lib/api';
 import { formatBytes, formatDuration } from '../lib/utils';
+import {
+  buildTrainingMetricsCsv,
+  buildTrainingResultsFilename,
+} from '../utils/trainingMetricsCsv';
 import type {
   DatasetRecord,
   ExperimentRecord,
@@ -193,6 +198,20 @@ export function TrainingMonitorView({
         )
       : null;
 
+  const handleDownloadResults = () => {
+    if (!selectedExp || metrics.length === 0) return;
+    const csv = buildTrainingMetricsCsv(selectedExp, metrics);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildTrainingResultsFilename(selectedExp);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -221,13 +240,29 @@ export function TrainingMonitorView({
             </select>
           )}
           {selectedExp && (
-            <a
-              href={`/api/training/${selectedExp.id}/logs?download=1`}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C] hover:bg-slate-50 dark:hover:bg-white/[0.04]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Download Logs
-            </a>
+            <>
+              <button
+                type="button"
+                onClick={handleDownloadResults}
+                disabled={metrics.length === 0}
+                title={
+                  metrics.length === 0
+                    ? 'Waiting for training metrics to be recorded'
+                    : `Download training metrics CSV for ${selectedExp.name}`
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-blue-500/30 bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                Download Results
+              </button>
+              <a
+                href={`/api/training/${selectedExp.id}/logs?download=1`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C] hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Logs
+              </a>
+            </>
           )}
         </div>
       </div>

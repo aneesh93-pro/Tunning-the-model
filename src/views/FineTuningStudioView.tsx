@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Cpu, Layers, Play, ShieldAlert, Upload } from 'lucide-react';
+import { ModelSelectionRail } from '../components/ModelSelectionRail';
 import { RubberSegment } from '../components/reactbits/RubberSegment';
 import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
@@ -24,6 +25,7 @@ interface FineTuningStudioViewProps {
   onSelectDataset?: (datasetId: string) => void;
   onDatasetImported?: (dataset: DatasetRecord) => void;
   initialModelId: string;
+  onSelectModel?: (modelId: string) => void;
   onTrainingStarted: (experimentId: string) => void;
   onNavigate: (section: NavSection) => void;
 }
@@ -33,12 +35,14 @@ export function FineTuningStudioView({
   onSelectDataset,
   onDatasetImported,
   initialModelId,
+  onSelectModel,
   onTrainingStarted,
 }: FineTuningStudioViewProps) {
   const isDark = useIsDark();
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
   const [hardware, setHardware] = useState<HardwareTelemetry | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [showModelWall, setShowModelWall] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -375,13 +379,27 @@ export function FineTuningStudioView({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                  Pretrained Base Model
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    Pretrained Base Model
+                  </label>
+                  <button
+                    type="button"
+                    aria-expanded={showModelWall}
+                    onClick={() => setShowModelWall((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  >
+                    <Layers className="w-3 h-3" />
+                    {showModelWall ? 'Hide Model Wall' : 'Browse Model Wall'}
+                  </button>
+                </div>
                 <select
                   aria-label="Pretrained Base Model"
                   value={modelId}
-                  onChange={(e) => setModelId(e.target.value)}
+                  onChange={(e) => {
+                    setModelId(e.target.value);
+                    onSelectModel?.(e.target.value);
+                  }}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
                 >
                   <optgroup label="Recommended Local CPU / QLoRA SLMs">
@@ -443,6 +461,25 @@ export function FineTuningStudioView({
                 />
               </div>
             </div>
+            {showModelWall && (
+              <div className="pt-2">
+                <ModelSelectionRail
+                  compact
+                  models={PRETRAINED_MODELS}
+                  selectedModelId={modelId}
+                  onSelectModel={(id) => {
+                    setModelId(id);
+                    onSelectModel?.(id);
+                  }}
+                  primaryActionLabel="Use This Model"
+                  onPrimaryAction={(m) => {
+                    setModelId(m.id);
+                    onSelectModel?.(m.id);
+                    setShowModelWall(false);
+                  }}
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Experiment Hypothesis / Notes

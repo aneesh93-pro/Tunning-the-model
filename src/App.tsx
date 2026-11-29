@@ -574,6 +574,7 @@ export default function App() {
                   void loadWorkspaceData(ds.id);
                 }}
                 initialModelId={selectedModelId}
+                onSelectModel={(id) => setSelectedModelId(id)}
                 onTrainingStarted={(expId) => handleNavigate('monitor', expId)}
                 onNavigate={handleNavigate}
               />
@@ -597,6 +598,10 @@ export default function App() {
               <EvaluationCenterView
                 initialDatasetId={selectedDatasetId}
                 onSelectDataset={(id) => selectActiveDataset(id || null)}
+                onDatasetImported={(ds) => {
+                  selectActiveDataset(ds.id);
+                  void loadWorkspaceData(ds.id);
+                }}
                 onNavigate={handleNavigate}
               />
             )}

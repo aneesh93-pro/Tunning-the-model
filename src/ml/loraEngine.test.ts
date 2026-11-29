@@ -92,4 +92,17 @@ test('LoRA and QLoRA training reduce cross-entropy loss and improve test accurac
   const p2 = restored.predict(bundle.test[0].promptText, true);
   assert.equal(p1.predictedLabel, p2.predictedLabel);
   assert.equal(p1.confidence, p2.confidence);
+
+  // Verify unseen label in external device dataset produces high out-of-distribution loss without crashing
+  const externalBundle = preprocessAndSplitDataset(
+    [
+      { instruction: 'Tag', input: 'Package never arrived at front door', output: 'shipping_delay' },
+      { instruction: 'Tag', input: 'Refund invoice duplicate charge', output: 'billing_refund' },
+      { instruction: 'Tag', input: 'Broken zipper on jacket', output: 'damaged_item' },
+    ],
+    { seed: 3 }
+  );
+  const crossEval = engine.evaluateTestSet(externalBundle.test, true);
+  assert.equal(crossEval.accuracy, 0);
+  assert.ok(crossEval.avgLoss > 5, `Expected high OOD loss > 5, got ${crossEval.avgLoss}`);
 });

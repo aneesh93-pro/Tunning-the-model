@@ -15,6 +15,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { ModelSelectionRail } from '../components/ModelSelectionRail';
 import { DecryptedText } from '../components/reactbits/DecryptedText';
 import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIcons';
 import { SpotlightCard } from '../components/reactbits/SpotlightCard';
@@ -199,6 +200,19 @@ export function ModelHubView({
           </button>
         </div>
       )}
+
+      {/* Interactive Hanging Model Selection Rail */}
+      <ModelSelectionRail
+        models={filteredModels}
+        selectedModelId={selectedModelId}
+        onSelectModel={onSelectModel}
+        onTestInPlayground={onTestInPlayground}
+        primaryActionLabel="Configure Fine-Tuning"
+        onPrimaryAction={(m) => {
+          onSelectModel(m.id);
+          onNavigate('studio');
+        }}
+      />
 
       {/* AI Tool Provider Filter Bar using ReactBits GlassIcons */}
       <SpotlightCard
