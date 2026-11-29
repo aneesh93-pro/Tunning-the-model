@@ -387,15 +387,15 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {datasets.length > 0 && (
-              <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/90 dark:bg-[#11141C]/90 px-2 py-1">
+              <div className="hidden md:flex items-center gap-1.5 rounded-lg border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/90 dark:bg-[#11141C]/90 px-2.5 py-1">
                 <Database className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                 <select
                   aria-label="Active workspace dataset"
                   value={activeDataset?.id ?? ''}
                   onChange={(e) => selectActiveDataset(e.target.value)}
-                  className="max-w-[165px] truncate bg-transparent text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none"
+                  className="max-w-[160px] truncate bg-transparent text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none"
                 >
                   {datasets.map((ds) => (
                     <option key={ds.id} value={ds.id} className="bg-white dark:bg-[#11141C]">
@@ -452,7 +452,7 @@ export default function App() {
                 aria-label="Toggle notifications"
                 aria-expanded={showNotifications}
                 onClick={() => setShowNotifications((s) => !s)}
-                className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
               >
                 <Bell className="w-4 h-4" />
               </button>
@@ -490,7 +490,7 @@ export default function App() {
               type="button"
               aria-label="Toggle color theme"
               onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              className="p-1.5 sm:p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
