@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
 import { BlurText } from './reactbits/BlurText';
 import { ShinyText } from './reactbits/ShinyText';
 
@@ -131,21 +132,19 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
                   isDark ? 'border-cyan-400/45' : 'border-cyan-600/35'
                 }`}
               />
-              {/* Emblem icon tile */}
+              {/* Liquid Glass Logo Reveal emblem */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.65, y: 14 }}
+                initial={{ opacity: 0, scale: 0.72, y: 12 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ type: 'spring', stiffness: 180, damping: 18 }}
-                className={`relative flex h-16 w-16 sm:h-18 sm:w-18 items-center justify-center rounded-2xl border shadow-xl ${
-                  isDark
-                    ? 'border-white/[0.12] bg-[#11141C]'
-                    : 'border-slate-200 bg-white'
-                }`}
+                className="relative flex items-center justify-center"
               >
-                <img
-                  src="/minimind-favicon.svg"
-                  alt="MiniMind AI"
-                  className="h-10 w-10 sm:h-11 sm:w-11 object-contain"
+                <LiquidGlassLogo
+                  size="xl"
+                  variant="tile"
+                  theme={theme}
+                  interactive={false}
+                  revealDelay={0.08}
                 />
               </motion.div>
             </div>

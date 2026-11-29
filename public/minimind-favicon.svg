@@ -1,18 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#090B10"/>
-  <rect x="4" y="4" width="56" height="56" rx="12" stroke="#1E3A8A" stroke-width="1.5"/>
+  <defs>
+    <linearGradient id="mm-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172554"/>
+      <stop offset="52%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#06080E"/>
+    </linearGradient>
+    <linearGradient id="mm-rim" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#60A5FA" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="mm-sheen" x1="10" y1="4" x2="46" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42"/>
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mm-core" x1="24" y1="20" x2="40" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#mm-bg)"/>
+  <path d="M18 4H46C53.732 4 60 10.268 60 18V26C44 21 20 28 4 31V18C4 10.268 10.268 4 18 4Z" fill="url(#mm-sheen)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="15.5" stroke="url(#mm-rim)" stroke-width="1.5"/>
   <!-- Frozen base W0 pedestal -->
-  <rect x="14" y="44" width="36" height="8" rx="3" fill="#1E293B" stroke="#3B82F6" stroke-width="1.5"/>
+  <rect x="14" y="45" width="36" height="7.5" rx="3.2" fill="#1E293B" fill-opacity="0.88" stroke="#60A5FA" stroke-width="1.5"/>
   <!-- LoRA Adapter Ring A -->
-  <ellipse cx="32" cy="30" rx="20" ry="9" transform="rotate(-24 32 30)" stroke="#3B82F6" stroke-width="3"/>
+  <ellipse cx="32" cy="30" rx="20" ry="9" transform="rotate(-24 32 30)" stroke="#3B82F6" stroke-width="2.8"/>
   <!-- LoRA Adapter Ring B -->
-  <ellipse cx="32" cy="30" rx="17" ry="8" transform="rotate(24 32 30)" stroke="#06B6D4" stroke-width="2.5"/>
+  <ellipse cx="32" cy="30" rx="17" ry="8" transform="rotate(24 32 30)" stroke="#22D3EE" stroke-width="2.4"/>
   <!-- Verification Halo Crown -->
-  <ellipse cx="32" cy="14" rx="11" ry="3.5" stroke="#E2E8F0" stroke-width="1.8"/>
+  <ellipse cx="32" cy="14" rx="11" ry="3.4" stroke="#E2E8F0" stroke-opacity="0.92" stroke-width="1.7"/>
   <!-- NF4 Central Neural Core -->
-  <polygon points="32,20 40,26 37,36 27,36 24,26" fill="#6366F1" stroke="#A5B4FC" stroke-width="1.5"/>
-  <!-- 4 Pipeline Satellite Nodes -->
-  <circle cx="15" cy="24" r="2.6" fill="#38BDF8"/>
-  <circle cx="49" cy="24" r="2.6" fill="#10B981"/>
-  <circle cx="32" cy="40" r="2.6" fill="#8B5CF6"/>
+  <polygon points="32,19.5 40.5,25.8 37.2,36 26.8,36 23.5,25.8" fill="url(#mm-core)" stroke="#DBEAFE" stroke-width="1.4"/>
+  <!-- Satellite Nodes -->
+  <circle cx="15" cy="24" r="2.5" fill="#38BDF8"/>
+  <circle cx="49" cy="24" r="2.5" fill="#34D399"/>
+  <circle cx="32" cy="40.5" r="2.5" fill="#A78BFA"/>
 </svg>

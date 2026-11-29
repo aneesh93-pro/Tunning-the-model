@@ -26,6 +26,7 @@ import { SiteFooter } from './components/SiteFooter';
 import { WelcomeIntro } from './components/WelcomeIntro';
 import { AiOrb, orbStateFor } from '@/components/ui/ai-orb';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
 import { UserCursor } from '@/components/ui/user-cursor';
 import { api, type OverviewResponse } from './lib/api';
 import type { DatasetRecord } from './shared/types';
@@ -271,13 +272,9 @@ export default function App() {
             type="button"
             aria-label="MiniMind AI Home"
             onClick={() => handleNavigate('overview')}
-            className="w-10 h-10 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-white/85 dark:bg-white/[0.06] backdrop-blur-md flex items-center justify-center hover:border-blue-500/50 transition-all shadow-sm overflow-hidden"
+            className="rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60"
           >
-            <img
-              src="/minimind-favicon.svg"
-              alt="MiniMind AI"
-              className="w-7 h-7 object-contain"
-            />
+            <LiquidGlassLogo size="sm" variant="tile" theme={theme} interactive />
           </button>
         </div>
 
@@ -332,7 +329,10 @@ export default function App() {
           />
           <aside className="relative z-10 w-64 bg-white dark:bg-[#0C0F16] border-r border-slate-200 dark:border-white/[0.08] flex flex-col">
             <div className="h-14 px-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-              <span className="font-display font-semibold text-sm">MiniMind AI</span>
+              <div className="flex items-center gap-2.5">
+                <LiquidGlassLogo size="xs" variant="tile" theme={theme} interactive={false} />
+                <span className="font-display font-semibold text-sm">MiniMind AI</span>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
@@ -638,7 +638,7 @@ export default function App() {
           </Suspense>
         </main>
 
-        <SiteFooter onNavigate={handleNavigate} />
+        <SiteFooter onNavigate={handleNavigate} theme={theme} />
       </div>
     </div>
     </ClickSpark>
