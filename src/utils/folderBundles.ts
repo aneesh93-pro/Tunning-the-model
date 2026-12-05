@@ -96,7 +96,7 @@ export function buildDatasetBundleDocs(
         rowCount: dataset.rowCount,
         badge: dataset.fileType.toUpperCase(),
         previewTab: 'raw',
-        exportUrl: `/api/datasets/${dataset.id}/export`,
+        exportUrl: `/api/datasets/${dataset.id}/export?split=raw`,
         accentHex: '#475569',
       },
       {
@@ -123,7 +123,7 @@ export function buildDatasetBundleDocs(
       rowCount: dataset.rowCount,
       badge: dataset.fileType.toUpperCase(),
       previewTab: 'raw',
-      exportUrl: `/api/datasets/${dataset.id}/export`,
+      exportUrl: `/api/datasets/${dataset.id}/export?split=raw`,
       accentHex: '#2563EB',
     },
     {
@@ -269,3 +269,88 @@ export function buildAdapterBundleDocs(model: RegisteredModelRecord): AdapterBun
     },
   ];
 }
+
+export const MINIMIND_FOLDER_ART = {
+  datasets: {
+    style: 'streak' as const,
+    colors: ['#EFF6FF', '#BFDBFE', '#2563EB', '#0F172A', '#3B82F6', '#93C5FD', '#F8FAFC'],
+    scale: 0.7,
+    warp: 1.5,
+    angle: -0.55,
+    gloss: 0.24,
+    veins: 0,
+  },
+  adapters: {
+    style: 'marble' as const,
+    colors: ['#090B10', '#1E1B4B', '#4338CA', '#2563EB', '#60A5FA', '#DBEAFE'],
+    scale: 0.72,
+    warp: 3.1,
+    angle: 0.7,
+    gloss: 0.52,
+    veins: 0.45,
+  },
+  experiments: {
+    style: 'marble' as const,
+    colors: ['#070A0F', '#0F172A', '#0284C7', '#06B6D4', '#38BDF8', '#E0F2FE'],
+    scale: 0.68,
+    warp: 2.9,
+    angle: -0.4,
+    gloss: 0.48,
+    veins: 0.4,
+  },
+};
+
+export interface GlassMappedDoc<T> {
+  item: T;
+  file: {
+    name: string;
+    meta?: string;
+    art?: 'aurora' | 'ember' | 'dusk' | 'glacier' | 'verdant';
+  };
+}
+
+export function mapDatasetBundleForGlass(
+  docs: DatasetBundleDoc[]
+): GlassMappedDoc<DatasetBundleDoc>[] {
+  const preferredOrder: DatasetBundleDocId[] = ['train', 'val', 'test', 'zip'];
+  const picked =
+    docs.length > 4
+      ? preferredOrder
+          .map((id) => docs.find((d) => d.id === id))
+          .filter((d): d is DatasetBundleDoc => Boolean(d))
+      : docs;
+  const presets: Array<'glacier' | 'aurora' | 'dusk'> = [
+    'glacier',
+    'aurora',
+    'dusk',
+  ];
+  return picked.map((doc, idx) => ({
+    item: doc,
+    file: {
+      name: doc.fileName,
+      meta: `${doc.rowCount} rows`,
+      art: doc.id === 'zip' ? presets[(idx + 1) % presets.length] : undefined,
+    },
+  }));
+}
+
+export function mapAdapterBundleForGlass(
+  docs: AdapterBundleDoc[]
+): GlassMappedDoc<AdapterBundleDoc>[] {
+  const preferredOrder: AdapterBundleDocId[] = ['config', 'weights', 'script', 'eval'];
+  const picked =
+    docs.length > 4
+      ? preferredOrder
+          .map((id) => docs.find((d) => d.id === id))
+          .filter((d): d is AdapterBundleDoc => Boolean(d))
+      : docs;
+  return picked.map((doc) => ({
+    item: doc,
+    file: {
+      name: doc.fileName,
+      meta: doc.badge,
+      art: doc.id === 'weights' ? 'dusk' : undefined,
+    },
+  }));
+}
+

@@ -479,4 +479,17 @@ function seedStarterEnvironment(): void {
   }
 }
 
+function reconcileOrphanedExperimentsOnBoot(): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE experiments
+     SET status = 'failed',
+         error_message = COALESCE(error_message, 'Interrupted by server restart'),
+         completed_at = COALESCE(completed_at, ?)
+     WHERE status IN ('preparing', 'running', 'paused')`
+  ).run(now);
+}
+
 seedStarterEnvironment();
+reconcileOrphanedExperimentsOnBoot();
+

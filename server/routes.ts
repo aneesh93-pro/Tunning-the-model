@@ -27,9 +27,15 @@ import {
   listExperiments,
   loadTrainedEngineFromAdapter,
   pauseTrainingJob,
+  reconcileOrphanedJobIfInactive,
   resumeTrainingJob,
   startTrainingJob,
 } from './trainingManager.ts';
+import {
+  isTerminalExperimentStatus,
+  isWithinDirectory,
+  sanitizeDownloadFilename,
+} from './routeHelpers.ts';
 import {
   parseDatasetContent,
   preprocessAndSplitDataset,
@@ -507,7 +513,12 @@ export function createApiRouter() {
         return;
       }
       const dataset = mapDatasetRow(row);
-      const rawContent = fs.readFileSync(String(row.raw_path), 'utf-8');
+      const rawPath = String(row.raw_path ?? '');
+      if (!rawPath || !fs.existsSync(rawPath)) {
+        res.status(404).json({ error: 'Dataset source file is missing on disk.' });
+        return;
+      }
+      const rawContent = fs.readFileSync(rawPath, 'utf-8');
       const rawRows = parseDatasetContent(rawContent, dataset.fileType);
       let processedBundle: ProcessedDatasetBundle | null = null;
       if (row.processed_path && fs.existsSync(String(row.processed_path))) {
@@ -538,7 +549,12 @@ export function createApiRouter() {
         res.status(404).json({ error: 'Dataset not found.' });
         return;
       }
-      const rawContent = fs.readFileSync(String(row.raw_path), 'utf-8');
+      const rawPath = String(row.raw_path ?? '');
+      if (!rawPath || !fs.existsSync(rawPath)) {
+        res.status(404).json({ error: 'Dataset source file is missing on disk.' });
+        return;
+      }
+      const rawContent = fs.readFileSync(rawPath, 'utf-8');
       const rawRows = parseDatasetContent(rawContent, row.file_type as DatasetRecord['fileType']);
       const hasMappingField = Boolean(req.body && Object.prototype.hasOwnProperty.call(req.body, 'columnMapping'));
       const resolvedMapping = hasMappingField
@@ -592,7 +608,12 @@ export function createApiRouter() {
         return;
       }
 
-      const rawContent = fs.readFileSync(String(row.raw_path), 'utf-8');
+      const rawPath = String(row.raw_path ?? '');
+      if (!rawPath || !fs.existsSync(rawPath)) {
+        res.status(404).json({ error: 'Dataset source file is missing on disk.' });
+        return;
+      }
+      const rawContent = fs.readFileSync(rawPath, 'utf-8');
       const rawRows = parseDatasetContent(rawContent, row.file_type as DatasetRecord['fileType']);
       const hasMappingField = Boolean(req.body && Object.prototype.hasOwnProperty.call(req.body, 'columnMapping'));
       const resolvedMapping = hasMappingField
@@ -659,7 +680,7 @@ export function createApiRouter() {
 
       const splitParam = String(req.query.split ?? 'cleaned').toLowerCase();
       const formatParam = String(req.query.format ?? 'jsonl').toLowerCase();
-      const validSplits = new Set(['cleaned', 'train', 'val', 'test', 'all']);
+      const validSplits = new Set(['cleaned', 'train', 'val', 'test', 'all', 'raw']);
       const validFormats = new Set(['jsonl', 'csv', 'json', 'zip']);
       const split = validSplits.has(splitParam) ? splitParam : 'cleaned';
       const format = validFormats.has(formatParam) ? formatParam : 'jsonl';
@@ -699,45 +720,58 @@ export function createApiRouter() {
         );
 
         const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+        const zipFileName = sanitizeDownloadFilename(`${id}_processed_bundle.zip`, `${id}.zip`);
         res.setHeader('Content-Type', 'application/zip');
-        res.setHeader('Content-Disposition', `attachment; filename="${id}_processed_bundle.zip"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
         res.send(buffer);
         return;
       }
 
       let targetRows: RawRow[];
-      if (bundle) {
-        if (split === 'train') targetRows = bundle.train.map((e) => e.raw);
-        else if (split === 'val') targetRows = bundle.validation.map((e) => e.raw);
-        else if (split === 'test') targetRows = bundle.test.map((e) => e.raw);
-        else targetRows = bundle.cleanedRows;
-      } else {
-        const raw = fs.readFileSync(String(row.raw_path), 'utf-8');
-        if (!req.query.split && !req.query.format) {
+      if (split === 'raw' || !bundle) {
+        const rawPath = String(row.raw_path ?? '');
+        if (!rawPath || !fs.existsSync(rawPath)) {
+          res.status(404).json({ error: 'Raw dataset source file is missing on disk.' });
+          return;
+        }
+        const raw = fs.readFileSync(rawPath, 'utf-8');
+        if (!req.query.format && (split === 'raw' || !req.query.split)) {
+          const safeRawName = sanitizeDownloadFilename(
+            String(row.file_name),
+            `${id}.${String(row.file_type || 'txt')}`
+          );
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.setHeader('Content-Disposition', `attachment; filename="${String(row.file_name)}"`);
+          res.setHeader('Content-Disposition', `attachment; filename="${safeRawName}"`);
           res.send(raw);
           return;
         }
         targetRows = parseDatasetContent(raw, row.file_type as DatasetRecord['fileType']);
+      } else {
+        if (split === 'train') targetRows = bundle.train.map((e) => e.raw);
+        else if (split === 'val') targetRows = bundle.validation.map((e) => e.raw);
+        else if (split === 'test') targetRows = bundle.test.map((e) => e.raw);
+        else targetRows = bundle.cleanedRows;
       }
 
       const fileSuffix = split === 'cleaned' ? 'cleaned' : split;
       if (format === 'csv') {
+        const csvFile = sanitizeDownloadFilename(`${id}_${fileSuffix}.csv`, `${id}.csv`);
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${id}_${fileSuffix}.csv"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${csvFile}"`);
         res.send(rowsToCsv(targetRows));
         return;
       }
       if (format === 'json') {
+        const jsonFile = sanitizeDownloadFilename(`${id}_${fileSuffix}.json`, `${id}.json`);
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${id}_${fileSuffix}.json"`);
+        res.setHeader('Content-Disposition', `attachment; filename="${jsonFile}"`);
         res.send(JSON.stringify(targetRows, null, 2));
         return;
       }
 
+      const jsonlFile = sanitizeDownloadFilename(`${id}_${fileSuffix}.jsonl`, `${id}.jsonl`);
       res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${id}_${fileSuffix}.jsonl"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${jsonlFile}"`);
       res.send(rowsToJsonl(targetRows));
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -747,7 +781,23 @@ export function createApiRouter() {
   router.delete('/datasets/:id', (req, res) => {
     try {
       const id = assertSafeId(req.params.id);
+      const existing = db
+        .prepare('SELECT id, raw_path, processed_path FROM datasets WHERE id = ?')
+        .get(id) as { id: string; raw_path: string; processed_path: string | null } | undefined;
+      if (!existing) {
+        res.status(404).json({ error: 'Dataset not found.' });
+        return;
+      }
       db.prepare('DELETE FROM datasets WHERE id = ?').run(id);
+      for (const filePath of [existing.raw_path, existing.processed_path]) {
+        if (filePath && isWithinDirectory(filePath, DATASETS_DIR) && fs.existsSync(filePath)) {
+          try {
+            fs.unlinkSync(filePath);
+          } catch {
+            // ignore unlink errors after DB removal
+          }
+        }
+      }
       logAudit('DELETE_DATASET', 'dataset', id, 'Removed dataset');
       res.json({ deleted: true });
     } catch (err) {
@@ -904,8 +954,9 @@ export function createApiRouter() {
       zip.file('README.md', modelCard);
 
       const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+      const safeZipName = sanitizeDownloadFilename(`${model.name}-${model.version}.zip`, `${id}.zip`);
       res.setHeader('Content-Type', 'application/zip');
-      res.setHeader('Content-Disposition', `attachment; filename="${model.name}-${model.version}.zip"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${safeZipName}"`);
       res.send(buffer);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -915,6 +966,11 @@ export function createApiRouter() {
   router.delete('/models/:id', (req, res) => {
     try {
       const id = assertSafeId(req.params.id);
+      const existing = db.prepare('SELECT id FROM registered_models WHERE id = ?').get(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Registered model not found.' });
+        return;
+      }
       db.prepare('DELETE FROM registered_models WHERE id = ?').run(id);
       logAudit('DELETE_MODEL', 'registered_model', id, 'Deleted registered model');
       res.json({ deleted: true });
@@ -966,7 +1022,7 @@ export function createApiRouter() {
   router.get('/training/:id', (req, res) => {
     try {
       const id = assertSafeId(req.params.id);
-      const exp = getExperimentById(id);
+      const exp = reconcileOrphanedJobIfInactive(id);
       if (!exp) {
         res.status(404).json({ error: 'Experiment not found.' });
         return;
@@ -1026,12 +1082,18 @@ export function createApiRouter() {
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       };
 
-      const exp = getExperimentById(id);
+      const exp = emitter ? getExperimentById(id) : reconcileOrphanedJobIfInactive(id);
       if (exp) {
         sendEvent('init', { status: exp.status, experiment: exp });
       }
 
       if (!emitter) {
+        const terminalStatus =
+          exp && isTerminalExperimentStatus(exp.status) ? exp.status : 'failed';
+        sendEvent('status', {
+          status: terminalStatus,
+          error: exp?.errorMessage ?? (exp ? undefined : 'Experiment not found.'),
+        });
         res.end();
         return;
       }
@@ -1484,6 +1546,10 @@ export function createApiRouter() {
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
+  });
+
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // Ensure artifacts dir stays referenced cleanly

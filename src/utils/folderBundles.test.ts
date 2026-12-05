@@ -67,6 +67,8 @@ test('buildDatasetBundleDocs returns 6 capped files when training_ready with spl
   assert.equal(docs[0].fileName, 'banking_intent_classification_cleaned.csv');
   assert.equal(docs[1].id, 'train');
   assert.equal(docs[1].exportUrl, '/api/datasets/ds-bank/export?split=train&format=csv');
+  assert.equal(docs[4].id, 'raw');
+  assert.equal(docs[4].exportUrl, '/api/datasets/ds-bank/export?split=raw');
   assert.equal(docs[5].id, 'zip');
   assert.equal(docs[5].exportUrl, '/api/datasets/ds-bank/export?split=all&format=zip');
 });
@@ -94,6 +96,7 @@ test('buildDatasetBundleDocs returns compact raw export bundle before preprocess
   const docs = buildDatasetBundleDocs(dataset, 'jsonl');
   assert.equal(docs.length, 3);
   assert.equal(docs[0].id, 'raw');
+  assert.equal(docs[0].exportUrl, '/api/datasets/ds-raw/export?split=raw');
   assert.equal(docs[2].id, 'zip');
   assert.match(docs[2].exportUrl, /format=jsonl/);
 });

@@ -6,7 +6,7 @@ interface SiteFooterProps {
   theme?: 'dark' | 'light';
 }
 
-const FOOTER_MAIL = 'mayurianeesh@gmail.com';
+const FOOTER_MAIL = 'aneeshkancharla2007@gmail.com';
 
 export function SiteFooter({ onNavigate, theme = 'light' }: SiteFooterProps) {
   const navigateAndScroll = (section: NavSection) => {

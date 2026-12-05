@@ -554,6 +554,26 @@ export function getExperimentById(id: string): ExperimentRecord | null {
   return mapExperimentRow(row);
 }
 
+export function reconcileOrphanedJobIfInactive(id: string): ExperimentRecord | null {
+  const current = getExperimentById(id);
+  if (!current) return null;
+  if (
+    !activeJobs.has(id) &&
+    (current.status === 'preparing' || current.status === 'running' || current.status === 'paused')
+  ) {
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE experiments
+       SET status = 'failed',
+           error_message = COALESCE(error_message, 'Training worker is no longer active'),
+           completed_at = COALESCE(completed_at, ?)
+       WHERE id = ?`
+    ).run(now, id);
+    return getExperimentById(id);
+  }
+  return current;
+}
+
 export function listExperiments(): ExperimentRecord[] {
   const rows = db
     .prepare('SELECT * FROM experiments ORDER BY created_at DESC')

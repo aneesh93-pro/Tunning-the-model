@@ -107,3 +107,25 @@ export function computeHoverSpotlight(
   return { visible: true, left, width };
 }
 
+export interface ScrollNavState {
+  canScrollLeft: boolean;
+  canScrollRight: boolean;
+}
+
+/**
+ * Determines whether left/right horizontal scroll affordances should appear
+ * when the horizontal navbar overflows narrow viewports.
+ */
+export function computeScrollNavState(
+  scrollLeft: number,
+  clientWidth: number,
+  scrollWidth: number,
+): ScrollNavState {
+  if (clientWidth <= 0 || scrollWidth <= clientWidth + 2) {
+    return { canScrollLeft: false, canScrollRight: false };
+  }
+  const canScrollLeft = scrollLeft > 4;
+  const canScrollRight = scrollLeft + clientWidth < scrollWidth - 4;
+  return { canScrollLeft, canScrollRight };
+}
+

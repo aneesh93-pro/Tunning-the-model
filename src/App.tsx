@@ -121,15 +121,20 @@ export default function App() {
   };
 
   const loadWorkspaceData = async (preferredDatasetId?: string | null) => {
-    setOverviewLoading(true);
+    if (!overview) {
+      setOverviewLoading(true);
+    }
     try {
-      const [ov, settings, dsList] = await Promise.all([
+      const shouldFetchSettings = !overview || section === 'settings';
+      const [ov, dsList, settings] = await Promise.all([
         api.getOverview(),
-        api.getSettings(),
         api.getDatasets(),
+        shouldFetchSettings ? api.getSettings() : Promise.resolve(null),
       ]);
       setOverview(ov);
-      setWorkspaceName(settings.workspace.name);
+      if (settings) {
+        setWorkspaceName(settings.workspace.name);
+      }
       setDatasets(dsList);
       setSelectedDatasetIdState((prev) => {
         const resolved = pickPreferredDatasetId(dsList, preferredDatasetId ?? prev);

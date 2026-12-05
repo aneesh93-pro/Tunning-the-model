@@ -1,9 +1,11 @@
 import * as React from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   computeActiveScrollLeft,
   computeHorizontalTabLayout,
   computeHoverSpotlight,
+  computeScrollNavState,
   dampedSpringProgress,
 } from "@/utils/liquidGlassTabBar";
 
@@ -92,8 +94,15 @@ const STAGE_CSS = `
 `;
 
 const NAVBAR_CSS = `
+.lgn-shell{position:relative;width:100%;max-width:1280px;margin-inline:auto}
 .lgn-scroll{position:relative;width:100%;overflow-x:auto;overflow-y:visible;scrollbar-width:none;-ms-overflow-style:none;padding:12px 8px 14px}
 .lgn-scroll::-webkit-scrollbar{display:none}
+.lgn-nav-arrow{position:absolute;top:50%;transform:translateY(-50%);z-index:12;width:28px;height:28px;border-radius:999px;border:1px solid rgba(15,23,42,.12);background:rgba(255,255,255,.92);color:#0f172a;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(15,23,42,.18);backdrop-filter:blur(10px);transition:opacity .18s ease,transform .18s ease,background-color .18s ease}
+.lgn-nav-arrow:hover{background:#ffffff;transform:translateY(-50%) scale(1.06)}
+.lgn-nav-arrow.left{left:6px}
+.lgn-nav-arrow.right{right:6px}
+.lgn-shell.is-dark .lgn-nav-arrow{border-color:rgba(255,255,255,.22);background:rgba(15,23,42,.92);color:#f8fafc;box-shadow:0 4px 14px rgba(0,0,0,.55)}
+.lgn-shell.is-dark .lgn-nav-arrow:hover{background:rgba(30,41,59,.96)}
 .lgn{position:relative;height:68px;margin-inline:auto;flex-shrink:0;
   --lgn-sides:linear-gradient(90deg,#000 0 28px,transparent 46px calc(100% - 46px),#000 calc(100% - 28px));
   --lgn-gv:linear-gradient(90deg,rgba(37,99,235,.07) 0 1px,transparent 1px);
@@ -424,6 +433,7 @@ function LiquidGlassHorizontalNavbar({
   const minTrackW = Math.max(420, items.length * 88);
   const [containerW, setContainerW] = useState(1180);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [scrollNav, setScrollNav] = useState({ canScrollLeft: false, canScrollRight: false });
   const trackW = Math.min(1260, Math.max(minTrackW, containerW - 16));
 
   const resolvedIndex = Math.max(
@@ -437,6 +447,21 @@ function LiquidGlassHorizontalNavbar({
   const rafRef = useRef<number>(0);
 
   const hoverSpot = computeHoverSpotlight(hoveredIdx, resolvedIndex, targetLayout.x, slotW);
+
+  const syncScrollState = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const next = computeScrollNavState(
+      scroller.scrollLeft,
+      scroller.clientWidth,
+      scroller.scrollWidth,
+    );
+    setScrollNav((prev) =>
+      prev.canScrollLeft === next.canScrollLeft && prev.canScrollRight === next.canScrollRight
+        ? prev
+        : next,
+    );
+  }, []);
 
   const paint = (state: { lensX: number; x: number[] }) => {
     const L = state.lensX - LENS_W / 2;
@@ -470,12 +495,17 @@ function LiquidGlassHorizontalNavbar({
       if (scroller.clientWidth > 0) {
         setContainerW(scroller.clientWidth);
       }
+      syncScrollState();
     };
     measure();
+    scroller.addEventListener("scroll", syncScrollState, { passive: true });
     const ro = new ResizeObserver(measure);
     ro.observe(scroller);
-    return () => ro.disconnect();
-  }, []);
+    return () => {
+      scroller.removeEventListener("scroll", syncScrollState);
+      ro.disconnect();
+    };
+  }, [syncScrollState]);
 
   useLayoutEffect(() => {
     const to = computeHorizontalTabLayout(items.length, resolvedIndex, trackW, LENS_W);
@@ -516,87 +546,120 @@ function LiquidGlassHorizontalNavbar({
         behavior: reduce ? "auto" : "smooth",
       });
     }
+    const scrollCheckTimer = window.setTimeout(syncScrollState, 160);
 
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [items.length, resolvedIndex, trackW]);
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      window.clearTimeout(scrollCheckTimer);
+    };
+  }, [items.length, resolvedIndex, trackW, syncScrollState]);
+
+  const scrollByStep = (direction: -1 | 1) => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const step = Math.max(180, Math.round(scroller.clientWidth * 0.6));
+    scroller.scrollBy({ left: direction * step, behavior: "smooth" });
+  };
 
   return (
-    <div ref={scrollRef} className={`lgn-scroll ${className}`}>
+    <div className={`lgn-shell${theme === "dark" ? " is-dark" : ""} ${className}`}>
       <style>{NAVBAR_CSS}</style>
-      <div
-        className={`lgn${theme === "dark" ? " is-dark" : ""}`}
-        style={{ width: `${trackW}px` }}
-        onMouseLeave={() => setHoveredIdx(null)}
-      >
-        <div className="lgn-pill" />
-
+      {scrollNav.canScrollLeft && (
+        <button
+          type="button"
+          aria-label="Scroll navigation left"
+          onClick={() => scrollByStep(-1)}
+          className="lgn-nav-arrow left"
+        >
+          <ChevronLeft className="w-4 h-4" />
+        </button>
+      )}
+      {scrollNav.canScrollRight && (
+        <button
+          type="button"
+          aria-label="Scroll navigation right"
+          onClick={() => scrollByStep(1)}
+          className="lgn-nav-arrow right"
+        >
+          <ChevronRight className="w-4 h-4" />
+        </button>
+      )}
+      <div ref={scrollRef} className="lgn-scroll">
         <div
-          className="lgn-hover"
-          aria-hidden="true"
-          style={{
-            opacity: hoverSpot.visible ? 1 : 0,
-            left: `${hoverSpot.left}px`,
-            width: `${hoverSpot.width}px`,
-            transform: hoverSpot.visible ? "scale(1)" : "scale(0.92)",
-          }}
-        />
+          className={`lgn${theme === "dark" ? " is-dark" : ""}`}
+          style={{ width: `${trackW}px` }}
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          <div className="lgn-pill" />
 
-        <div ref={lensRef} className="lgn-lens" style={{ width: `${LENS_W}px` }}>
-          <div className="lgn-clip">
-            <div className="lgn-glass lgn-see" />
-            <div ref={refrRef} className="lgn-refr" style={{ width: `${trackW}px` }}>
-              <div className="lgn-wing t" />
-              <div className="lgn-body" />
-              <div className="lgn-wing b" />
-            </div>
-            <div className="lgn-band t lgn-see" />
-            <div className="lgn-band b lgn-see" />
-            <div ref={refr2Ref} className="lgn-refr" style={{ width: `${trackW}px` }}>
-              <div ref={lcRef} className="lgn-lc" style={{ width: `${LENS_W}px` }}>
-                <div className="lgn-fr t" />
-                <div className="lgn-fr b" />
-                <div className="lgn-glow" />
+          <div
+            className="lgn-hover"
+            aria-hidden="true"
+            style={{
+              opacity: hoverSpot.visible ? 1 : 0,
+              left: `${hoverSpot.left}px`,
+              width: `${hoverSpot.width}px`,
+              transform: hoverSpot.visible ? "scale(1)" : "scale(0.92)",
+            }}
+          />
+
+          <div ref={lensRef} className="lgn-lens" style={{ width: `${LENS_W}px` }}>
+            <div className="lgn-clip">
+              <div className="lgn-glass lgn-see" />
+              <div ref={refrRef} className="lgn-refr" style={{ width: `${trackW}px` }}>
+                <div className="lgn-wing t" />
+                <div className="lgn-body" />
+                <div className="lgn-wing b" />
+              </div>
+              <div className="lgn-band t lgn-see" />
+              <div className="lgn-band b lgn-see" />
+              <div ref={refr2Ref} className="lgn-refr" style={{ width: `${trackW}px` }}>
+                <div ref={lcRef} className="lgn-lc" style={{ width: `${LENS_W}px` }}>
+                  <div className="lgn-fr t" />
+                  <div className="lgn-fr b" />
+                  <div className="lgn-glow" />
+                </div>
               </div>
             </div>
           </div>
+
+          {items.map((item, idx) => {
+            const isActive = idx === resolvedIndex;
+            const initialX = targetLayout.x[idx] ?? 0;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                ref={(el) => {
+                  btnRefs.current[idx] = el;
+                }}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                title={item.label}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onFocus={() => setHoveredIdx(idx)}
+                onBlur={() => setHoveredIdx((prev) => (prev === idx ? null : prev))}
+                onClick={() => onSelect?.(item.id)}
+                className={`lgn-item${isActive ? " on" : ""}`}
+                style={{
+                  width: `${slotW}px`,
+                  marginLeft: `${-slotW / 2}px`,
+                  left: `${initialX}px`,
+                }}
+              >
+                <span className="lgn-ic" aria-hidden="true">
+                  {item.icon}
+                  {typeof item.badge === "number" && item.badge > 0 && (
+                    <span className="lgn-badge">{item.badge}</span>
+                  )}
+                </span>
+                <span className="lgn-lbl">{item.shortLabel ?? item.label}</span>
+              </button>
+            );
+          })}
+
+          <div ref={rimRef} className="lgn-rim" style={{ width: `${LENS_W}px` }} />
         </div>
-
-        {items.map((item, idx) => {
-          const isActive = idx === resolvedIndex;
-          const initialX = targetLayout.x[idx] ?? 0;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              ref={(el) => {
-                btnRefs.current[idx] = el;
-              }}
-              aria-label={item.label}
-              aria-current={isActive ? "page" : undefined}
-              title={item.label}
-              onMouseEnter={() => setHoveredIdx(idx)}
-              onFocus={() => setHoveredIdx(idx)}
-              onBlur={() => setHoveredIdx((prev) => (prev === idx ? null : prev))}
-              onClick={() => onSelect?.(item.id)}
-              className={`lgn-item${isActive ? " on" : ""}`}
-              style={{
-                width: `${slotW}px`,
-                marginLeft: `${-slotW / 2}px`,
-                left: `${initialX}px`,
-              }}
-            >
-              <span className="lgn-ic" aria-hidden="true">
-                {item.icon}
-                {typeof item.badge === "number" && item.badge > 0 && (
-                  <span className="lgn-badge">{item.badge}</span>
-                )}
-              </span>
-              <span className="lgn-lbl">{item.shortLabel ?? item.label}</span>
-            </button>
-          );
-        })}
-
-        <div ref={rimRef} className="lgn-rim" style={{ width: `${LENS_W}px` }} />
       </div>
     </div>
   );

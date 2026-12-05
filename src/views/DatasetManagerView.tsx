@@ -14,13 +14,15 @@ import {
   Upload,
 } from 'lucide-react';
 import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIcons';
-import Folder from '../components/reactbits/Folder';
+import GlassFolder from '@/components/ui/glass-folder-cards';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes } from '../lib/utils';
 import {
   buildDatasetBundleDocs,
+  mapDatasetBundleForGlass,
+  MINIMIND_FOLDER_ART,
   type DatasetBundleDocId,
 } from '../utils/folderBundles';
 import type { DatasetFormat, DatasetRecord } from '../shared/types';
@@ -67,7 +69,6 @@ export function DatasetManagerView({
   const [exportFormat, setExportFormat] = useState<'jsonl' | 'csv' | 'json'>('jsonl');
   const [dragActive, setDragActive] = useState(false);
   const [bundleFolderOpen, setBundleFolderOpen] = useState(false);
-  const [bundleFolderLayout, setBundleFolderLayout] = useState<'spread' | 'row' | 'stack'>('spread');
   const [activeBundleDocId, setActiveBundleDocId] = useState<DatasetBundleDocId>('train');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -82,6 +83,7 @@ export function DatasetManagerView({
   const [pasteContent, setPasteContent] = useState(
     '{"instruction":"Classify intent","input":"Reset my online banking password","output":"account_security"}\n{"instruction":"Classify intent","input":"Where is my debit card delivery","output":"card_delivery"}'
   );
+  const [pasteError, setPasteError] = useState<string | null>(null);
 
   // Preprocess config state
   const [trainRatio, setTrainRatio] = useState(0.7);
@@ -94,13 +96,33 @@ export function DatasetManagerView({
   const [mapInput, setMapInput] = useState('');
   const [mapOutput, setMapOutput] = useState('');
 
-  const triggerDownload = (url: string) => {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = '';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  const triggerDownload = async (url: string, fallbackName = 'dataset_export') => {
+    setError(null);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          typeof body?.error === 'string' && body.error
+            ? body.error
+            : `Export failed (HTTP ${res.status}).`
+        );
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') ?? '';
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const fileName = match?.[1] || fallbackName;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      setError((err as Error).message);
+    }
   };
 
   const applyDatasetDetail = (detail: Awaited<ReturnType<typeof api.getDatasetDetail>>) => {
@@ -231,8 +253,16 @@ export function DatasetManagerView({
 
   const handlePasteUpload = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPasteError(null);
+    if (!pasteName.trim()) {
+      setPasteError('Dataset name is required.');
+      return;
+    }
+    if (!pasteContent.trim()) {
+      setPasteError('Dataset content is required.');
+      return;
+    }
     setBusy(true);
-    setError(null);
     try {
       const trimmedFile = pasteFileName.trim() || 'custom_dataset.jsonl';
       const created = await api.uploadDatasetText({
@@ -242,6 +272,7 @@ export function DatasetManagerView({
       });
       setShowPasteModal(false);
       setPasteName('');
+      setPasteError(null);
       onSelectForTraining(created.id);
       setNotice(
         `Created dataset "${created.name}" (${created.rowCount} rows, ${created.columnCount} attributes) and set as active workspace dataset.`
@@ -249,7 +280,7 @@ export function DatasetManagerView({
       await loadDatasets(created.id);
       onDatasetsChanged?.(created.id);
     } catch (err) {
-      setError((err as Error).message);
+      setPasteError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -372,7 +403,10 @@ export function DatasetManagerView({
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => setShowPasteModal(true)}
+            onClick={() => {
+              setPasteError(null);
+              setShowPasteModal(true);
+            }}
           >
             Paste / Create
           </LiquidButton>
@@ -841,8 +875,10 @@ export function DatasetManagerView({
 
                 {(() => {
                   const bundleDocs = buildDatasetBundleDocs(selected, exportFormat);
+                  const mappedGlassDocs = mapDatasetBundleForGlass(bundleDocs);
                   const activeBundleDoc =
                     bundleDocs.find((d) => d.id === activeBundleDocId) ?? bundleDocs[0];
+                  const zipDoc = bundleDocs.find((d) => d.id === 'zip');
                   return (
                     <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-[#090B10]/75 p-4 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -851,29 +887,10 @@ export function DatasetManagerView({
                             Interactive Dataset Artifact Folder
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Hover to peek, click to spread open, drag split files out, or click any file to preview &amp; download.
+                            Hover the frosted pocket to peek, click to fan split files out, or click any file to preview rows &amp; download.
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white/80 dark:bg-[#11141C] p-0.5">
-                            {(['spread', 'row', 'stack'] as const).map((mode) => (
-                              <button
-                                key={mode}
-                                type="button"
-                                onClick={() => {
-                                  setBundleFolderLayout(mode);
-                                  setBundleFolderOpen(true);
-                                }}
-                                className={`px-2 py-1 text-[10px] font-mono uppercase rounded-md transition-colors ${
-                                  bundleFolderLayout === mode
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                                }`}
-                              >
-                                {mode}
-                              </button>
-                            ))}
-                          </div>
                           <button
                             type="button"
                             onClick={() => setBundleFolderOpen((prev) => !prev)}
@@ -886,27 +903,27 @@ export function DatasetManagerView({
 
                       <div
                         data-testid="dataset-folder-stage"
-                        className="relative flex items-center justify-center rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-gradient-to-b from-white/75 to-slate-100/75 dark:from-[#0E131D]/90 dark:to-[#080A0F]/95 pt-16 pb-10 px-6 min-h-[300px]"
+                        className="relative flex items-center justify-center rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-gradient-to-b from-white/75 to-slate-100/75 dark:from-[#0E131D]/90 dark:to-[#080A0F]/95 py-10 px-4 min-h-[340px]"
                       >
-                        <Folder
-                          key={selected.id}
-                          label={selected.status === 'training_ready' ? 'Dataset Splits' : `${selected.fileType.toUpperCase()} Bundle`}
-                          mode="flap"
-                          variant="glass"
-                          layout={bundleFolderLayout}
-                          color="#3B82F6"
-                          paperColor="#ffffff"
-                          size={1}
-                          frost={0.28}
-                          speed={1.45}
-                          intro={false}
+                        <GlassFolder
+                          key={`${selected.id}-${selected.status}-${exportFormat}-${isDark ? 'd' : 'l'}`}
+                          label={
+                            selected.status === 'training_ready'
+                              ? 'Dataset Splits'
+                              : `${selected.fileType.toUpperCase()} Bundle`
+                          }
+                          meta={`${mappedGlassDocs.length} artifacts · ${exportFormat.toUpperCase()}`}
+                          tone={isDark ? 'dark' : 'light'}
+                          art={MINIMIND_FOLDER_ART.datasets}
+                          seed={5}
+                          width={300}
+                          appear={false}
                           open={bundleFolderOpen}
                           onOpenChange={setBundleFolderOpen}
-                          closeOnOutsideClick={false}
-                          zoomOnClick={true}
-                          theme={isDark ? 'dark' : 'light'}
-                          onItemClick={(_entry, index) => {
-                            const clicked = bundleDocs[index];
+                          action="more"
+                          files={mappedGlassDocs.map((g) => g.file)}
+                          onFileSelect={(_file, index) => {
+                            const clicked = mappedGlassDocs[index]?.item;
                             if (!clicked) return;
                             setActiveBundleDocId(clicked.id);
                             if (clicked.previewTab) {
@@ -916,33 +933,28 @@ export function DatasetManagerView({
                               triggerDownload(clicked.exportUrl);
                             }
                           }}
-                        >
-                          {bundleDocs.map((doc) => (
-                            <div
-                              key={doc.id}
-                              className="flex h-full flex-col justify-between overflow-hidden p-2 text-left"
-                              style={{ backgroundColor: '#ffffff' }}
-                            >
-                              <div className="min-w-0">
-                                <div
-                                  className="inline-block rounded px-1.5 py-0.5 font-mono text-[8px] font-bold text-white"
-                                  style={{ backgroundColor: doc.accentHex }}
-                                >
-                                  {doc.badge}
-                                </div>
-                                <div className="mt-1 truncate text-[10px] font-bold leading-tight text-slate-900">
-                                  {doc.title}
-                                </div>
-                                <div className="mt-0.5 line-clamp-2 text-[8px] leading-snug text-slate-600">
-                                  {doc.subtitle}
-                                </div>
-                              </div>
-                              <div className="border-t border-slate-200 pt-1 font-mono text-[8px] text-slate-500 whitespace-nowrap truncate">
-                                {doc.rowCount} rows
-                              </div>
-                            </div>
-                          ))}
-                        </Folder>
+                          menu={[
+                            {
+                              label: 'Preprocess & Split',
+                              onSelect: () => void handlePreprocess(),
+                            },
+                            ...(zipDoc
+                              ? [
+                                  {
+                                    label: 'Download ZIP Archive',
+                                    onSelect: () => triggerDownload(zipDoc.exportUrl),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: 'Use in Fine-Tuning Studio',
+                              onSelect: () => {
+                                onSelectForTraining(selected.id);
+                                onNavigate('studio');
+                              },
+                            },
+                          ]}
+                        />
                       </div>
 
                       {activeBundleDoc && (
@@ -1263,12 +1275,22 @@ export function DatasetManagerView({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
         >
           <form
+            noValidate
             onSubmit={handlePasteUpload}
             className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C] p-6 space-y-4"
           >
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Create Dataset from CSV / TSV / JSON / JSONL / TXT
             </h2>
+            {pasteError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-500/35 bg-red-50/95 dark:bg-[#220F14]/95 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{pasteError}</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
@@ -1276,7 +1298,6 @@ export function DatasetManagerView({
                 </label>
                 <input
                   type="text"
-                  required
                   value={pasteName}
                   onChange={(e) => setPasteName(e.target.value)}
                   placeholder="Support Intent Samples"
@@ -1289,7 +1310,6 @@ export function DatasetManagerView({
                 </label>
                 <input
                   type="text"
-                  required
                   value={pasteFileName}
                   onChange={(e) => setPasteFileName(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono"
@@ -1302,7 +1322,6 @@ export function DatasetManagerView({
               </label>
               <textarea
                 rows={7}
-                required
                 value={pasteContent}
                 onChange={(e) => setPasteContent(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono"
@@ -1316,7 +1335,10 @@ export function DatasetManagerView({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setShowPasteModal(false)}
+                onClick={() => {
+                  setPasteError(null);
+                  setShowPasteModal(false);
+                }}
               >
                 Cancel
               </LiquidButton>

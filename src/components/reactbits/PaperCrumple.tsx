@@ -888,7 +888,11 @@ export const PaperCrumple = ({
         posY.value = posY.target = clamp(posY.value, -limitY, limitY);
       }
       wake();
+      sheet.updateMatrixWorld(true);
       renderer.render(scene, camera);
+      if (geometry.boundingBox) {
+        placeHitTarget();
+      }
     }
 
     function finish(instant = false) {
@@ -1217,6 +1221,9 @@ export const PaperCrumple = ({
           ready = true;
           setStatus('ready');
           hit.disabled = options.current.disabled;
+          sheet.updateMatrixWorld(true);
+          renderer.render(scene, camera);
+          placeHitTarget();
           wake();
         })
         .catch((error: unknown) => {

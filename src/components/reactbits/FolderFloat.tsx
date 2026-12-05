@@ -177,8 +177,9 @@ const FolderFloat: React.FC<FolderFloatProps> = ({
     zone: null,
     live: false,
   });
+  const reduceRef = useRef(false);
   const latest = useRef<Latest>({} as Latest);
-  latest.current = { onSelect, onOpenChange, drift, reduce: false };
+  latest.current = { onSelect, onOpenChange, drift, reduce: reduceRef.current };
   const popTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const list: Entry[] = items.map((item) =>
@@ -354,6 +355,7 @@ const FolderFloat: React.FC<FolderFloatProps> = ({
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const sync = () => {
+      reduceRef.current = mq.matches;
       latest.current.reduce = mq.matches;
     };
     sync();

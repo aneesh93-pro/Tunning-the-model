@@ -129,6 +129,24 @@ export function TrainingMonitorView({
 
     const es = new EventSource(`/api/training/${selectedExp.id}/stream`);
 
+    es.addEventListener('init', (e) => {
+      const payload = JSON.parse((e as MessageEvent).data) as {
+        status: ExperimentRecord['status'];
+        experiment?: ExperimentRecord;
+      };
+      if (payload.experiment) {
+        setSelectedExp(payload.experiment);
+      }
+      if (
+        payload.status === 'completed' ||
+        payload.status === 'failed' ||
+        payload.status === 'cancelled'
+      ) {
+        es.close();
+        void loadListAndDetail(selectedExp.id);
+      }
+    });
+
     es.addEventListener('metric', (e) => {
       const point = JSON.parse((e as MessageEvent).data) as TrainingMetricPoint;
       setMetrics((prev) => {
@@ -165,6 +183,11 @@ export function TrainingMonitorView({
         void loadListAndDetail(selectedExp.id);
       }
     });
+
+    es.onerror = () => {
+      es.close();
+      void loadListAndDetail(selectedExp.id);
+    };
 
     return () => {
       es.close();
@@ -387,7 +410,12 @@ export function TrainingMonitorView({
                     onClick={() =>
                       api
                         .pauseTraining(selectedExp.id)
-                        .then(() => loadListAndDetail(selectedExp.id))
+                        .then((res) => {
+                          if (!res.paused) {
+                            setError('Unable to pause: training worker is not active.');
+                          }
+                          return loadListAndDetail(selectedExp.id);
+                        })
                         .catch((err) => setError((err as Error).message))
                     }
                   >
@@ -402,7 +430,12 @@ export function TrainingMonitorView({
                     onClick={() =>
                       api
                         .resumeTraining(selectedExp.id)
-                        .then(() => loadListAndDetail(selectedExp.id))
+                        .then((res) => {
+                          if (!res.resumed) {
+                            setError('Unable to resume: training worker is not active.');
+                          }
+                          return loadListAndDetail(selectedExp.id);
+                        })
                         .catch((err) => setError((err as Error).message))
                     }
                   >
@@ -419,7 +452,12 @@ export function TrainingMonitorView({
                     onClick={() =>
                       api
                         .cancelTraining(selectedExp.id)
-                        .then(() => loadListAndDetail(selectedExp.id))
+                        .then((res) => {
+                          if (!res.cancelled) {
+                            setError('Training job already finished or is no longer active.');
+                          }
+                          return loadListAndDetail(selectedExp.id);
+                        })
                         .catch((err) => setError((err as Error).message))
                     }
                   >

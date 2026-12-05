@@ -58,6 +58,8 @@ import { SpotlightCard } from '../components/reactbits/SpotlightCard';
 import { TextLoop } from '../components/reactbits/TextLoop';
 import { TechText } from '../components/reactbits/TechText';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import GlassFolder from '@/components/ui/glass-folder-cards';
+import { MINIMIND_FOLDER_ART } from '../utils/folderBundles';
 import type { OverviewResponse } from '../lib/api';
 import {
   renderMiniMindBriefBackDataUrl,
@@ -951,6 +953,165 @@ export function OverviewView({
               Evaluate
             </LiquidButton>
           </div>
+        </div>
+      </SpotlightCard>
+
+      {/* Interactive Glass Folder Collections (Datasets, Registered Adapters, Experiment Runs) */}
+      <SpotlightCard
+        spotlightColor={isDark ? 'rgba(59, 130, 246, 0.14)' : 'rgba(37, 99, 235, 0.08)'}
+        className="relative overflow-hidden p-5 sm:p-6"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 text-slate-900 dark:text-slate-100 opacity-[0.06] dark:opacity-[0.08]"
+          style={{
+            backgroundImage: 'radial-gradient(currentColor 1.1px, transparent 1.4px)',
+            backgroundSize: '22px 22px',
+          }}
+        />
+        <div className="relative space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Workspace Artifact Folders
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Hover a frosted folder to peek inside, click to fan out live datasets, trained LoRA adapters, or experiment runs, and open quick actions via the menu key.
+              </p>
+            </div>
+            <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-blue-600 dark:text-blue-400 shrink-0">
+              Hover to lean · Click to open
+            </span>
+          </div>
+
+          {(() => {
+            const datasetFiles = (
+              datasets.length > 0
+                ? datasets.slice(0, 4).map((ds, idx) => ({
+                    name: ds.name,
+                    meta: `${ds.rowCount} rows · ${ds.fileType.toUpperCase()}`,
+                    art: idx === 0 ? ('glacier' as const) : undefined,
+                  }))
+                : [{ name: 'No datasets yet', meta: 'Use ··· to import' }]
+            );
+            const adapterFiles = (
+              recentModels.length > 0
+                ? recentModels.slice(0, 4).map((m, idx) => ({
+                    name: m.name,
+                    meta: `${m.method.toUpperCase()} · ${m.version}`,
+                    art: idx === 0 ? ('dusk' as const) : undefined,
+                  }))
+                : [{ name: 'No adapters saved', meta: 'Train in Studio' }]
+            );
+            const experimentFiles = (
+              recentExperiments.length > 0
+                ? recentExperiments.slice(0, 4).map((exp, idx) => ({
+                    name: exp.name,
+                    meta: `${exp.method.toUpperCase()} · ${exp.status}`,
+                    art: idx === 0 ? ('aurora' as const) : undefined,
+                  }))
+                : [{ name: 'No training runs', meta: 'Launch run' }]
+            );
+
+            return (
+              <div
+                data-testid="overview-glass-folders"
+                className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 items-end justify-items-center gap-x-8 gap-y-12 pt-10 sm:pt-12 pb-2"
+              >
+                <GlassFolder
+                  key={`ds-${datasets.map((d) => d.id).slice(0, 4).join('-')}-${isDark ? 'd' : 'l'}`}
+                  label="Datasets"
+                  meta={activeDataset ? activeDataset.name : `${datasets.length} corpora`}
+                  tone={isDark ? 'dark' : 'light'}
+                  art={MINIMIND_FOLDER_ART.datasets}
+                  seed={3}
+                  width={284}
+                  appearDelay={0}
+                  action="more"
+                  labelPlacement="bottom-left"
+                  files={datasetFiles}
+                  onFileSelect={(_file, idx) => {
+                    const ds = datasets[idx];
+                    if (ds) onSelectDataset?.(ds.id);
+                    onNavigate('datasets');
+                  }}
+                  menu={[
+                    ...(onImportDataset
+                      ? [
+                          {
+                            label: 'Import Dataset File…',
+                            onSelect: () => overviewImportInputRef.current?.click(),
+                          },
+                        ]
+                      : []),
+                    {
+                      label: 'Open Dataset Manager',
+                      onSelect: () => onNavigate('datasets'),
+                    },
+                    {
+                      label: 'Start Fine-Tuning',
+                      onSelect: () => onNavigate('studio'),
+                    },
+                  ]}
+                />
+
+                <GlassFolder
+                  key={`mod-${recentModels.map((m) => m.id).slice(0, 4).join('-')}-${isDark ? 'd' : 'l'}`}
+                  label="Adapters"
+                  meta={`${stats?.totalRegisteredModels ?? recentModels.length} registered`}
+                  tone={isDark ? 'dark' : 'light'}
+                  art={MINIMIND_FOLDER_ART.adapters}
+                  seed={7}
+                  width={284}
+                  appearDelay={140}
+                  action="more"
+                  labelPlacement="top-left"
+                  files={adapterFiles}
+                  onFileSelect={(_file, idx) => {
+                    const model = recentModels[idx];
+                    if (model && onOpenPlayground) {
+                      onOpenPlayground(`reg:${model.id}`);
+                    } else {
+                      onNavigate('registry');
+                    }
+                  }}
+                  menu={[
+                    {
+                      label: 'Open Model Registry',
+                      onSelect: () => onNavigate('registry'),
+                    },
+                    {
+                      label: 'Test in Playground',
+                      onSelect: () => onNavigate('playground'),
+                    },
+                    {
+                      label: 'Train New Adapter',
+                      onSelect: () => onNavigate('studio'),
+                    },
+                  ]}
+                />
+
+                <GlassFolder
+                  key={`exp-${recentExperiments.map((e) => e.id).slice(0, 4).join('-')}-${isDark ? 'd' : 'l'}`}
+                  label="Experiments"
+                  meta={`${stats?.totalExperiments ?? recentExperiments.length} runs`}
+                  tone={isDark ? 'dark' : 'light'}
+                  art={MINIMIND_FOLDER_ART.experiments}
+                  seed={11}
+                  width={284}
+                  appearDelay={280}
+                  action="none"
+                  labelPlacement="top-right"
+                  files={experimentFiles}
+                  onFileSelect={(_file, idx) => {
+                    const exp = recentExperiments[idx];
+                    if (exp) onNavigate('monitor', exp.id);
+                    else onNavigate('history');
+                  }}
+                />
+              </div>
+            );
+          })()}
         </div>
       </SpotlightCard>
 

@@ -13,13 +13,15 @@ import {
   Rocket,
   Trash2,
 } from 'lucide-react';
-import Folder from '../components/reactbits/Folder';
+import GlassFolder from '@/components/ui/glass-folder-cards';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes, formatNumber } from '../lib/utils';
 import {
   buildAdapterBundleDocs,
+  mapAdapterBundleForGlass,
+  MINIMIND_FOLDER_ART,
   type AdapterBundleDocId,
 } from '../utils/folderBundles';
 import type { DatasetRecord, RegisteredModelRecord } from '../shared/types';
@@ -41,7 +43,6 @@ export function ModelRegistryView({
   const [loading, setLoading] = useState(true);
   const [inspectedId, setInspectedId] = useState<string | null>(null);
   const [bundleOpen, setBundleOpen] = useState(true);
-  const [bundleLayout, setBundleLayout] = useState<'spread' | 'row' | 'stack'>('spread');
   const [selectedDocId, setSelectedDocId] = useState<AdapterBundleDocId>('config');
   const [copiedCode, setCopiedCode] = useState(false);
   const [selectedCard, setSelectedCard] = useState<RegisteredModelRecord | null>(null);
@@ -203,6 +204,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
         <div className="space-y-6">
           {inspectedModel && (() => {
             const bundleDocs = buildAdapterBundleDocs(inspectedModel);
+            const mappedGlassDocs = mapAdapterBundleForGlass(bundleDocs);
             const activeDoc =
               bundleDocs.find((d) => d.id === selectedDocId) ?? bundleDocs[0];
             return (
@@ -220,36 +222,17 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                         Adapter Artifact Bundle — {inspectedModel.name} ({inspectedModel.version})
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Flip open the glass PEFT binder, spread or drag artifact pages, and click any file to inspect its manifest &amp; weights.
+                        Flip open the frosted PEFT folder, click any artifact sheet to inspect its config or weights, or trigger quick actions via the menu key.
                       </p>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] p-0.5">
-                      {(['spread', 'row', 'stack'] as const).map((layoutMode) => (
-                        <button
-                          key={layoutMode}
-                          type="button"
-                          onClick={() => {
-                            setBundleLayout(layoutMode);
-                            setBundleOpen(true);
-                          }}
-                          className={`px-2 py-1 text-[10px] font-mono uppercase rounded-md transition-colors ${
-                            bundleLayout === layoutMode
-                              ? 'bg-indigo-600 text-white'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                          }`}
-                        >
-                          {layoutMode}
-                        </button>
-                      ))}
-                    </div>
                     <button
                       type="button"
                       onClick={() => setBundleOpen((prev) => !prev)}
                       className="px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-indigo-500/50 transition-colors"
                     >
-                      {bundleOpen ? 'Close Cover' : 'Open Cover'}
+                      {bundleOpen ? 'Close Folder' : 'Open Folder'}
                     </button>
                   </div>
                 </div>
@@ -257,63 +240,42 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   <div
                     data-testid="registry-folder-stage"
-                    className="lg:col-span-6 relative flex items-center justify-center rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-gradient-to-br from-slate-50/90 to-slate-100/80 dark:from-[#0C1018]/95 dark:to-[#080A0F]/95 py-12 px-8 min-h-[340px]"
+                    className="lg:col-span-6 relative flex items-center justify-center rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-gradient-to-br from-slate-50/90 to-slate-100/80 dark:from-[#0C1018]/95 dark:to-[#080A0F]/95 py-10 px-4 min-h-[340px]"
                   >
-                    <Folder
-                      key={inspectedModel.id}
+                    <GlassFolder
+                      key={`${inspectedModel.id}-${isDark ? 'd' : 'l'}`}
                       label={`${inspectedModel.method.toUpperCase()} Bundle`}
-                      mode="book"
-                      variant="glass"
-                      layout={bundleLayout}
-                      color="#6366F1"
-                      paperColor="#ffffff"
-                      size={0.85}
-                      frost={0.28}
-                      speed={1.55}
-                      intro={false}
+                      meta={`${inspectedModel.version} · ${formatBytes(inspectedModel.adapterSizeBytes)}`}
+                      tone={isDark ? 'dark' : 'light'}
+                      art={MINIMIND_FOLDER_ART.adapters}
+                      seed={9}
+                      width={300}
+                      appear={false}
                       open={bundleOpen}
                       onOpenChange={setBundleOpen}
-                      closeOnOutsideClick={false}
-                      zoomOnClick={true}
-                      theme={isDark ? 'dark' : 'light'}
-                      onItemClick={(_entry, index) => {
-                        const doc = bundleDocs[index];
+                      action="more"
+                      files={mappedGlassDocs.map((g) => g.file)}
+                      onFileSelect={(_file, index) => {
+                        const doc = mappedGlassDocs[index]?.item;
                         if (!doc) return;
                         setSelectedDocId(doc.id);
-                        if (doc.id === 'card') {
-                          setSelectedCard(inspectedModel);
-                        }
                       }}
-                    >
-                      {bundleDocs.map((doc) => (
-                        <div
-                          key={doc.id}
-                          className="flex h-full flex-col justify-between overflow-hidden p-2 text-left"
-                          style={{ backgroundColor: '#ffffff' }}
-                        >
-                          <div className="min-w-0">
-                            <div
-                              className="inline-block rounded px-1.5 py-0.5 font-mono text-[8px] font-bold text-white"
-                              style={{ backgroundColor: doc.accentHex }}
-                            >
-                              {doc.badge}
-                            </div>
-                            <div className="mt-1 truncate text-[10px] font-bold leading-tight text-slate-900">
-                              {doc.title}
-                            </div>
-                            <div className="mt-0.5 truncate font-mono text-[8px] text-slate-500">
-                              {doc.fileName}
-                            </div>
-                            <div className="mt-1 line-clamp-2 text-[8px] leading-snug text-slate-600">
-                              {doc.subtitle}
-                            </div>
-                          </div>
-                          <div className="border-t border-slate-200 pt-1 font-mono text-[8px] text-slate-500 whitespace-nowrap truncate">
-                            Click to inspect
-                          </div>
-                        </div>
-                      ))}
-                    </Folder>
+                      menu={[
+                        {
+                          label: 'Test in Playground',
+                          onSelect: () => onOpenPlayground(`reg:${inspectedModel.id}`),
+                        },
+                        {
+                          label: 'Export Model Card',
+                          onSelect: () => handleExportModelCard(inspectedModel),
+                        },
+                        {
+                          label: 'Delete Adapter',
+                          danger: true,
+                          onSelect: () => setConfirmDelete(inspectedModel),
+                        },
+                      ]}
+                    />
                   </div>
 
                   <div className="lg:col-span-6 space-y-3">
