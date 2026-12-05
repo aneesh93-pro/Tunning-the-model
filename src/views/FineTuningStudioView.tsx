@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Cpu, Layers, Play, ShieldAlert, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  Layers,
+  Play,
+  ShieldAlert,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import FolderFloat from '../components/reactbits/FolderFloat';
 import { ModelSelectionRail } from '../components/ModelSelectionRail';
-import { RubberSegment } from '../components/reactbits/RubberSegment';
 import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
@@ -10,15 +19,23 @@ import {
   buildExperimentDefaultsFromDataset,
   pickPreferredDatasetId,
 } from '../utils/datasetSelection';
+import { resolveTrainingRecipe, TRAINING_RECIPES } from '../utils/trainingRecipes';
 import { estimateTrainingMemory, getModelById, PRETRAINED_MODELS } from '../ml/modelCatalog';
 import { formatDuration, formatNumber } from '../lib/utils';
 import type {
   DatasetRecord,
   HardwareTelemetry,
+  ModelSpec,
   TrainingConfig,
   TrainingMethod,
 } from '../shared/types';
 import type { NavSection } from './OverviewView';
+
+const ALL_TRAINING_METHODS: Array<{ id: TrainingMethod; label: string; hint: string }> = [
+  { id: 'lora', label: 'LoRA', hint: 'Low-Rank Adaptation' },
+  { id: 'qlora', label: 'QLoRA', hint: '4-bit NF4/FP4 Quantized LoRA' },
+  { id: 'full', label: 'Full', hint: 'Full-Weight Fine-Tuning' },
+];
 
 interface FineTuningStudioViewProps {
   initialDatasetId: string | null;
@@ -40,12 +57,17 @@ export function FineTuningStudioView({
 }: FineTuningStudioViewProps) {
   const isDark = useIsDark();
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
+  const [availableModels, setAvailableModels] = useState<ModelSpec[]>(PRETRAINED_MODELS);
   const [hardware, setHardware] = useState<HardwareTelemetry | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showModelWall, setShowModelWall] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [importingFile, setImportingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [appliedRecipeNotice, setAppliedRecipeNotice] = useState<{
+    label: string;
+    summary: string;
+  } | null>(null);
 
   const [experimentName, setExperimentName] = useState('Custom Dataset LoRA v1');
   const [description, setDescription] = useState(
@@ -58,7 +80,7 @@ export function FineTuningStudioView({
   const [modelId, setModelId] = useState(initialModelId || PRETRAINED_MODELS[1].id);
   const [method, setMethod] = useState<TrainingMethod>('lora');
 
-  // LoRA defaults (r=8, alpha=16, dropout=0.05, bias=none)
+  // LoRA defaults
   const [loraR, setLoraR] = useState(8);
   const [loraAlpha, setLoraAlpha] = useState(16);
   const [loraDropout, setLoraDropout] = useState(0.05);
@@ -88,6 +110,9 @@ export function FineTuningStudioView({
     Promise.all([api.getDatasets(), api.getAvailableModels()])
       .then(([ds, avail]) => {
         setDatasets(ds);
+        if (avail.models?.length) {
+          setAvailableModels(avail.models);
+        }
         setHardware(avail.hardware);
         const preferred = pickPreferredDatasetId(ds, initialDatasetId || datasetId);
         if (preferred) setDatasetId(preferred);
@@ -121,17 +146,26 @@ export function FineTuningStudioView({
   }, [initialModelId]);
 
   const modelSpec = useMemo(
-    () => getModelById(modelId) || PRETRAINED_MODELS[0],
-    [modelId]
+    () =>
+      availableModels.find((m) => m.id === modelId) ||
+      getModelById(modelId) ||
+      availableModels[0] ||
+      PRETRAINED_MODELS[0],
+    [availableModels, modelId]
   );
 
-  // Synchronize architecture-specific target modules whenever base model changes
+  const isMethodSupported = modelSpec.supportedMethods.includes(method);
+
+  // Synchronize architecture-specific target modules & compatible default method whenever base model changes
   useEffect(() => {
     const valid = targetModules.filter((m) => modelSpec.targetModules.includes(m));
     if (valid.length === 0) {
       setTargetModules(modelSpec.targetModules.slice(0, 2));
     } else if (valid.length !== targetModules.length) {
       setTargetModules(valid);
+    }
+    if (modelSpec.supportedMethods.length > 0 && !modelSpec.supportedMethods.includes(method)) {
+      setMethod(modelSpec.supportedMethods.includes('lora') ? 'lora' : modelSpec.supportedMethods[0]);
     }
   }, [modelSpec.id]);
 
@@ -147,7 +181,16 @@ export function FineTuningStudioView({
         gradientCheckpointing,
         hardware?.totalMemoryGb ?? 12
       ),
-    [modelSpec, method, loraR, targetModules, batchSize, maxSeqLength, gradientCheckpointing, hardware]
+    [
+      modelSpec,
+      method,
+      loraR,
+      targetModules,
+      batchSize,
+      maxSeqLength,
+      gradientCheckpointing,
+      hardware,
+    ]
   );
 
   const selectedDataset = datasets.find((d) => d.id === datasetId);
@@ -196,6 +239,37 @@ export function FineTuningStudioView({
     setTargetModules((prev) =>
       prev.includes(mod) ? (prev.length > 1 ? prev.filter((x) => x !== mod) : prev) : [...prev, mod]
     );
+  };
+
+  const handleApplyRecipe = (recipeId: string) => {
+    const applied = resolveTrainingRecipe(recipeId, modelSpec);
+    if (!applied) return;
+    const { recipe, method: resolvedMethod, methodAdjusted } = applied;
+    setMethod(resolvedMethod);
+    setLoraR(recipe.loraR);
+    setLoraAlpha(recipe.loraAlpha);
+    setLoraDropout(recipe.loraDropout);
+    setQuantType(recipe.quantType);
+    setDoubleQuant(recipe.doubleQuant);
+    setComputeDtype(recipe.computeDtype);
+    setGradientCheckpointing(recipe.gradientCheckpointing);
+    setLearningRate(recipe.learningRate);
+    setEpochs(recipe.epochs);
+    setBatchSize(recipe.batchSize);
+    setGradientAccumulation(recipe.gradientAccumulation);
+    setMaxSeqLength(recipe.maxSeqLength);
+    setWeightDecay(recipe.weightDecay);
+    setWarmupRatio(recipe.warmupRatio);
+    setOptimizer(recipe.optimizer);
+    setScheduler(recipe.scheduler);
+    setEarlyStoppingPatience(recipe.earlyStoppingPatience);
+    setError(null);
+    setAppliedRecipeNotice({
+      label: recipe.label,
+      summary: methodAdjusted
+        ? `${recipe.summary} (Method adapted to ${resolvedMethod.toUpperCase()} for ${modelSpec.name}.)`
+        : recipe.summary,
+    });
   };
 
   const handleLaunch = async () => {
@@ -271,7 +345,14 @@ export function FineTuningStudioView({
             type="button"
             variant="default"
             size="lg"
+            disabled={!isMethodSupported}
             onClick={() => {
+              if (!isMethodSupported) {
+                setError(
+                  `${modelSpec.name} does not support ${method.toUpperCase()}. Supported methods: ${modelSpec.supportedMethods.map((m) => m.toUpperCase()).join(', ')}.`
+                );
+                return;
+              }
               if (!datasetId) {
                 setError('Select a preprocessed dataset first.');
                 return;
@@ -280,8 +361,9 @@ export function FineTuningStudioView({
                 setError('Experiment name is required.');
                 return;
               }
+              const needsLora = method === 'lora' || method === 'qlora';
               if (
-                (method !== 'full' && (!Number.isFinite(loraR) || loraR < 1 || !Number.isFinite(loraAlpha) || loraAlpha < 1)) ||
+                (needsLora && (!Number.isFinite(loraR) || loraR < 1 || !Number.isFinite(loraAlpha) || loraAlpha < 1)) ||
                 !Number.isFinite(learningRate) ||
                 learningRate <= 0 ||
                 !Number.isFinite(epochs) ||
@@ -402,37 +484,42 @@ export function FineTuningStudioView({
                   }}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
                 >
-                  <optgroup label="Recommended Local CPU / QLoRA SLMs">
-                    {PRETRAINED_MODELS.filter(
-                      (m) => m.trainableLocally !== false && m.aiTool !== 'NVIDIA NIM' && m.aiTool !== 'Z.ai'
-                    ).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.parameterCount})
-                      </option>
-                    ))}
+                  <optgroup label="Open SLMs &amp; Local Weights">
+                    {availableModels
+                      .filter(
+                        (m) =>
+                          m.trainableLocally !== false &&
+                          m.aiTool !== 'NVIDIA NIM' &&
+                          m.aiTool !== 'Z.ai'
+                      )
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.parameterCount})
+                        </option>
+                      ))}
                   </optgroup>
-                  <optgroup label="NVIDIA NIM Models">
-                    {PRETRAINED_MODELS.filter((m) => m.aiTool === 'NVIDIA NIM').map((m) => (
-                      <option key={m.id} value={m.id}>
-                        [NVIDIA NIM] {m.name} ({m.parameterCount})
-                      </option>
-                    ))}
+                  <optgroup label="NVIDIA NIM &amp; Z.ai Models">
+                    {availableModels
+                      .filter((m) => m.aiTool === 'NVIDIA NIM' || m.aiTool === 'Z.ai')
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          [{m.aiTool}] {m.name} ({m.parameterCount})
+                        </option>
+                      ))}
                   </optgroup>
-                  <optgroup label="Z.ai (GLM) Models">
-                    {PRETRAINED_MODELS.filter((m) => m.aiTool === 'Z.ai').map((m) => (
-                      <option key={m.id} value={m.id}>
-                        [Z.ai] {m.name} ({m.parameterCount})
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Frontier & Open-Weight Architectures">
-                    {PRETRAINED_MODELS.filter(
-                      (m) => m.trainableLocally === false && m.aiTool !== 'NVIDIA NIM' && m.aiTool !== 'Z.ai'
-                    ).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        [{m.aiTool ?? m.source}] {m.name} ({m.parameterCount})
-                      </option>
-                    ))}
+                  <optgroup label="Cloud &amp; Frontier Models (Evaluation &amp; QLoRA Profile)">
+                    {availableModels
+                      .filter(
+                        (m) =>
+                          m.trainableLocally === false &&
+                          m.aiTool !== 'NVIDIA NIM' &&
+                          m.aiTool !== 'Z.ai'
+                      )
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          [{m.aiTool ?? m.source}] {m.name} ({m.parameterCount})
+                        </option>
+                      ))}
                   </optgroup>
                 </select>
               </div>
@@ -440,32 +527,53 @@ export function FineTuningStudioView({
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Fine-Tuning Method
                 </label>
-                <RubberSegment
+                <div
+                  role="radiogroup"
                   aria-label="Fine-Tuning Method"
-                  equalSlots
-                  size="sm"
-                  radius={8}
-                  inset={3}
-                  value={method}
-                  onChange={(val) => setMethod(val as TrainingMethod)}
-                  trackColor={isDark ? '#090B10' : '#F1F5F9'}
-                  thumbColor="#2563EB"
-                  textColor={isDark ? '#94A3B8' : '#475569'}
-                  activeTextColor="#FFFFFF"
-                  className="w-full border border-slate-200 dark:border-white/[0.08] font-mono"
-                  items={[
-                    { value: 'lora', label: 'LoRA' },
-                    { value: 'qlora', label: 'QLoRA' },
-                    { value: 'full', label: 'Full' },
-                  ]}
-                />
+                  className="grid grid-cols-3 gap-1.5"
+                >
+                  {ALL_TRAINING_METHODS.map((item) => {
+                    const supported = modelSpec.supportedMethods.includes(item.id);
+                    const active = method === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={!supported}
+                        title={
+                          supported
+                            ? item.hint
+                            : `${item.label} is not supported on ${modelSpec.name}`
+                        }
+                        onClick={() => setMethod(item.id)}
+                        className={`px-2 py-1.5 rounded-lg border text-xs font-mono font-medium transition-colors ${
+                          active
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : supported
+                              ? 'border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] text-slate-700 dark:text-slate-200 hover:border-blue-500/40'
+                              : 'border-slate-200/70 dark:border-white/[0.05] bg-slate-100/60 dark:bg-white/[0.02] text-slate-400 dark:text-slate-600 cursor-not-allowed line-through'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {ALL_TRAINING_METHODS.find((m) => m.id === method)?.hint} ·{' '}
+                  {modelSpec.trainableLocally !== false
+                    ? 'Local CPU/GPU PEFT & weight training'
+                    : 'Frontier / Cloud reference profile'}
+                </p>
               </div>
             </div>
             {showModelWall && (
               <div className="pt-2">
                 <ModelSelectionRail
                   compact
-                  models={PRETRAINED_MODELS}
+                  models={availableModels}
                   selectedModelId={modelId}
                   onSelectModel={(id) => {
                     setModelId(id);
@@ -496,12 +604,12 @@ export function FineTuningStudioView({
             </div>
           </div>
 
-          {/* LoRA / QLoRA Hyperparameters */}
+          {/* LoRA & QLoRA Hyperparameters */}
           <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5 space-y-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              2. LoRA &amp; Quantization Configuration
+              2. {method === 'full' ? 'Full-Weight' : 'LoRA & Quantization'} Configuration
             </h2>
-            {method !== 'full' && (
+            {(method === 'lora' || method === 'qlora') && (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
@@ -519,7 +627,7 @@ export function FineTuningStudioView({
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                      LoRA Alpha
+                      Alpha
                     </label>
                     <input
                       type="number"
@@ -532,7 +640,7 @@ export function FineTuningStudioView({
                   </div>
                   <div>
                     <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                      LoRA Dropout
+                      Dropout
                     </label>
                     <input
                       type="number"
@@ -585,6 +693,12 @@ export function FineTuningStudioView({
                   </div>
                 </div>
               </>
+            )}
+
+            {method === 'full' && (
+              <div className="text-xs text-slate-600 dark:text-slate-300">
+                Full-Weight Fine-Tuning updates 100% of model parameters in FP16/BF16 precision. Recommended only for compact SLMs (&le;1.5B params).
+              </div>
             )}
 
             {method === 'qlora' && (
@@ -892,9 +1006,11 @@ export function FineTuningStudioView({
                 <dd className="font-mono uppercase">{method}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-slate-500">LoRA (r / alpha)</dt>
+                <dt className="text-slate-500">
+                  {method === 'full' ? 'Parameter Scope' : `${method.toUpperCase()} (r / alpha)`}
+                </dt>
                 <dd className="font-mono tabular-nums">
-                  {loraR} / {loraAlpha}
+                  {method === 'full' ? '100% weights' : `${loraR} / ${loraAlpha}`}
                 </dd>
               </div>
               <div className="flex justify-between">
@@ -919,6 +1035,64 @@ export function FineTuningStudioView({
               )}
             </dl>
           </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-blue-500" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Training Recipes
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                Hover or click
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Open the folder to toss floating LoRA &amp; QLoRA presets, or click any pill to populate hyperparameters immediately.
+            </p>
+            <div
+              data-testid="training-recipes-stage"
+              className="relative flex items-center justify-center rounded-xl border border-slate-200/75 dark:border-white/[0.07] bg-gradient-to-b from-slate-50/90 to-slate-100/80 dark:from-[#0C1018]/90 dark:to-[#080A0F]/95 pt-32 pb-5 px-4"
+            >
+              <FolderFloat
+                items={TRAINING_RECIPES.map((r) => ({ label: r.label, value: r.id }))}
+                label="Training Recipes"
+                sublabel={`${TRAINING_RECIPES.length} presets`}
+                trigger="hover"
+                closeOnSelect
+                physics
+                drift={0.45}
+                onSelect={(value) => handleApplyRecipe(value)}
+                folderColor={isDark ? '#1E3A8A' : '#1D4ED8'}
+                frontColor={isDark ? '#2563EB' : '#3B82F6'}
+                paperColor={isDark ? '#E2E8F0' : '#FFFFFF'}
+                itemColor={isDark ? '#1E293B' : '#FFFFFF'}
+                itemTextColor={isDark ? '#F8FAFC' : '#0F172A'}
+                labelColor="#FFFFFF"
+                width={188}
+                height={138}
+                radius={14}
+                spread={136}
+                lift={24}
+                tilt={7}
+                flapAngle={34}
+                restAngle={16}
+                openDuration={520}
+                stagger={45}
+                bounce={0.3}
+              />
+            </div>
+            {appliedRecipeNotice && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <div>
+                  <span className="font-semibold">Applied {appliedRecipeNotice.label}:</span>{' '}
+                  <span>{appliedRecipeNotice.summary}</span>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -936,8 +1110,9 @@ export function FineTuningStudioView({
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
               This will initialize <span className="font-mono">{modelSpec.name}</span> with{' '}
-              <span className="font-mono uppercase">{method}</span> (r={loraR}, alpha={loraAlpha}),
-              save step checkpoints and final adapter artifacts under{' '}
+              <span className="font-mono uppercase">{method}</span>
+              {method === 'lora' || method === 'qlora' ? ` (r=${loraR}, alpha=${loraAlpha})` : ''}
+              , save step checkpoints and final adapter artifacts under{' '}
               <span className="font-mono">artifacts/</span>, and stream live loss telemetry.
             </p>
             <div className="flex justify-end gap-2.5 pt-2">

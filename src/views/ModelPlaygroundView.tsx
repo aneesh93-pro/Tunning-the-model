@@ -39,6 +39,13 @@ import type {
 
 const MODEL_GROUPS = [
   'Trained Adapter',
+  'SmolLM',
+  'Qwen',
+  'Phi',
+  'Gemma',
+  'Llama',
+  'Mistral',
+  'GPT-2',
   'ChatGPT',
   'Claude',
   'Gemini',
@@ -46,8 +53,6 @@ const MODEL_GROUPS = [
   'NVIDIA NIM',
   'Z.ai',
   'Open SLM',
-  'Llama',
-  'Mistral',
 ] as const;
 
 interface ModelPlaygroundViewProps {
@@ -722,6 +727,20 @@ export function ModelPlaygroundView({
                     </optgroup>
                   );
                 })}
+                {(() => {
+                  const known = new Set<string>(MODEL_GROUPS);
+                  const otherItems = models.filter((m) => !known.has(m.aiTool ?? 'Open SLM'));
+                  if (otherItems.length === 0) return null;
+                  return (
+                    <optgroup label="Other Models">
+                      {otherItems.map((m) => (
+                        <option key={m.ref} value={m.ref}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  );
+                })()}
               </select>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[

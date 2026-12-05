@@ -22,6 +22,7 @@ import {
   isValidGlbOrGltfBuffer,
 } from '../../utils/minimindEmblem';
 import { applyThreeShaderSafetyFixes } from '../../utils/threeShaderFixes';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 
 applyThreeShaderSafetyFixes();
 
@@ -721,6 +722,8 @@ export const ModelViewer = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const visibleRef = useRef(true);
   const [ready, setReady] = useState(false);
+  const [webglSupported] = useState(() => detectWebGLSupport().supported);
+  const [webglError, setWebglError] = useState(false);
 
   const settings: SettingsSnapshot = {
     autoRotate,
@@ -778,37 +781,101 @@ export const ModelViewer = ({
     onModelLoaded?.();
   }, [onModelLoaded]);
 
+  useEffect(() => {
+    if (!webglSupported || webglError) {
+      onModelLoaded?.();
+    }
+  }, [webglSupported, webglError, onModelLoaded]);
+
+  if (!webglSupported || webglError) {
+    return (
+      <div
+        ref={containerRef}
+        className={`flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/[0.08] bg-gradient-to-br from-slate-100 via-blue-50 to-cyan-50 dark:from-[#0C1220] dark:via-[#11192D] dark:to-[#0B1726] ${className}`.trim()}
+        style={{ position: 'relative', width, height, ...style }}
+        data-testid="model-viewer-fallback"
+      >
+        <div className="flex flex-col items-center gap-2 p-4 text-center">
+          <svg
+            viewBox="0 0 120 120"
+            className="w-24 h-24 text-blue-600 dark:text-blue-400"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="mmCoreGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#2563EB" />
+                <stop offset="100%" stopColor="#06B6D4" />
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="46" fill="none" stroke="url(#mmCoreGrad)" strokeWidth="2.5" strokeDasharray="6 4" />
+            <polygon points="60,20 94,40 94,80 60,100 26,80 26,40" fill="url(#mmCoreGrad)" fillOpacity="0.16" stroke="url(#mmCoreGrad)" strokeWidth="2.5" />
+            <circle cx="60" cy="60" r="14" fill="url(#mmCoreGrad)" />
+          </svg>
+          <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+            MiniMind Tensor Core
+          </span>
+          <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            2D Preview Mode
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
       className={className}
       style={{ position: 'relative', width, height, ...style }}
     >
-      <Canvas
-        frameloop="demand"
-        dpr={[1, 2]}
-        camera={{ fov: FOV, position: [0, 0, 6], near: 0.01, far: 100 }}
-        gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
-        onCreated={(state) => {
-          glRef.current = state.gl;
-          invalidateRef.current = state.invalidate;
-        }}
-        style={{
-          touchAction: 'pan-y',
-          cursor: dragRotate ? 'grab' : 'default',
-          opacity: ready || intro === 'none' ? 1 : 0,
-          transition: intro === 'none' ? 'none' : 'opacity 0.6s ease',
-        }}
+      <ModelSceneErrorBoundary
+        fallback={
+          <div className="w-full h-full flex items-center justify-center rounded-xl bg-slate-100 dark:bg-[#0C1220] text-xs font-mono text-slate-500">
+            MiniMind Core 2D Preview
+          </div>
+        }
       >
-        <Exposure value={exposure} />
-        <ambientLight intensity={0.4} />
-        <directionalLight position={[3, 5, 4]} intensity={0.85} />
-        <Lighting environment={environment} intensity={environmentIntensity} />
-        <Suspense fallback={null}>
-          {url && (
-            <ModelSceneErrorBoundary
-              fallback={
-                <FallbackEmblemModel>
+        <Canvas
+          frameloop="demand"
+          dpr={[1, 2]}
+          camera={{ fov: FOV, position: [0, 0, 6], near: 0.01, far: 100 }}
+          gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}
+          onCreated={(state) => {
+            try {
+              glRef.current = state.gl;
+              invalidateRef.current = state.invalidate;
+            } catch {
+              setWebglError(true);
+            }
+          }}
+          style={{
+            touchAction: 'pan-y',
+            cursor: dragRotate ? 'grab' : 'default',
+            opacity: ready || intro === 'none' ? 1 : 0,
+            transition: intro === 'none' ? 'none' : 'opacity 0.6s ease',
+          }}
+        >
+          <Exposure value={exposure} />
+          <ambientLight intensity={0.4} />
+          <directionalLight position={[3, 5, 4]} intensity={0.85} />
+          <Lighting environment={environment} intensity={environmentIntensity} />
+          <Suspense fallback={null}>
+            {url && (
+              <ModelSceneErrorBoundary
+                fallback={
+                  <FallbackEmblemModel>
+                    {(object) => (
+                      <Stage
+                        object={object}
+                        settingsRef={settingsRef}
+                        visibleRef={visibleRef}
+                        onReady={handleReady}
+                      />
+                    )}
+                  </FallbackEmblemModel>
+                }
+              >
+                <Model url={url}>
                   {(object) => (
                     <Stage
                       object={object}
@@ -817,23 +884,12 @@ export const ModelViewer = ({
                       onReady={handleReady}
                     />
                   )}
-                </FallbackEmblemModel>
-              }
-            >
-              <Model url={url}>
-                {(object) => (
-                  <Stage
-                    object={object}
-                    settingsRef={settingsRef}
-                    visibleRef={visibleRef}
-                    onReady={handleReady}
-                  />
-                )}
-              </Model>
-            </ModelSceneErrorBoundary>
-          )}
-        </Suspense>
-      </Canvas>
+                </Model>
+              </ModelSceneErrorBoundary>
+            )}
+          </Suspense>
+        </Canvas>
+      </ModelSceneErrorBoundary>
     </div>
   );
 };

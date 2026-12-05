@@ -61,7 +61,21 @@ function generatePyTorchPeftScript(config: TrainingConfig, modelRepoId: string):
 )`
       : 'bnb_config = None';
 
-  return `"""Auto-generated reproducible Hugging Face PEFT / TRL training script."""
+  const adapterSetupBlock =
+    config.method === 'full'
+      ? '# Full-weight fine-tuning (all model parameters trainable)'
+      : `lora_config = LoraConfig(
+    r=${config.loraR},
+    lora_alpha=${config.loraAlpha},
+    lora_dropout=${config.loraDropout},
+    bias="${config.bias}",
+    task_type="CAUSAL_LM",
+    target_modules=${JSON.stringify(config.targetModules)},
+)
+model = get_peft_model(model, lora_config)
+model.print_trainable_parameters()`;
+
+  return `"""Auto-generated reproducible Hugging Face PEFT / TRL training script (${config.method.toUpperCase()})."""
 import torch
 from datasets import load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, TrainingArguments
@@ -86,16 +100,7 @@ model = AutoModelForCausalLM.from_pretrained(
 )
 ${config.method === 'qlora' ? 'model = prepare_model_for_kbit_training(model)' : ''}
 
-lora_config = LoraConfig(
-    r=${config.loraR},
-    lora_alpha=${config.loraAlpha},
-    lora_dropout=${config.loraDropout},
-    bias="${config.bias}",
-    task_type="CAUSAL_LM",
-    target_modules=${JSON.stringify(config.targetModules)},
-)
-model = get_peft_model(model, lora_config)
-model.print_trainable_parameters()
+${adapterSetupBlock}
 
 dataset = load_dataset("json", data_files={"train": "train.jsonl", "validation": "val.jsonl"})
 
@@ -135,6 +140,14 @@ export function startTrainingJob(config: TrainingConfig): ExperimentRecord {
   const modelSpec = getModelById(config.modelId);
   if (!modelSpec) {
     throw new Error(`Unsupported base model "${config.modelId}".`);
+  }
+
+  if (!modelSpec.supportedMethods.includes(config.method)) {
+    throw new Error(
+      `${modelSpec.name} does not support ${config.method.toUpperCase()}. Supported methods: ${modelSpec.supportedMethods
+        .map((m) => m.toUpperCase())
+        .join(', ')}.`
+    );
   }
 
   if (!bundle.train || bundle.train.length === 0) {
@@ -235,10 +248,14 @@ async function runTrainingLoop(
         `Applied 4-bit ${config.quantType.toUpperCase()} quantization (double_quant=${config.doubleQuant}). Base weight RMSE=${engine.quantizationRmse?.toFixed(6)}`
       );
     }
+    const methodDetail =
+      config.method === 'full'
+        ? 'Full Fine-Tuning (all trainable weights unlocked)'
+        : `${config.method.toUpperCase()} adapters (r=${config.loraR}, alpha=${config.loraAlpha}, dropout=${config.loraDropout}, targets=${config.targetModules.join(',')})`;
     appendLog(
       job,
       artifactDir,
-      `Initialized LoRA adapters (r=${config.loraR}, alpha=${config.loraAlpha}, dropout=${config.loraDropout}, targets=${config.targetModules.join(',')}). Trainable params=${trainableParams} (${trainablePercent}%)`
+      `Initialized ${methodDetail}. Trainable params=${trainableParams} (${trainablePercent}%)`
     );
 
     const batchesPerEpoch = Math.max(1, Math.ceil(bundle.train.length / Math.max(1, config.batchSize)));
@@ -408,7 +425,7 @@ async function runTrainingLoop(
       path.join(artifactDir, 'adapter', 'adapter_config.json'),
       JSON.stringify(
         {
-          peft_type: 'LORA',
+          peft_type: config.method === 'full' ? 'FULL_FINETUNE' : 'LORA',
           task_type: serialized.taskType === 'classification' ? 'SEQ_CLS' : 'CAUSAL_LM',
           base_model_name_or_path: modelId,
           r: config.loraR,
@@ -416,7 +433,10 @@ async function runTrainingLoop(
           lora_dropout: config.loraDropout,
           bias: config.bias,
           target_modules: config.targetModules,
-          quantization: config.method === 'qlora' ? { bits: 4, quant_type: config.quantType, double_quant: config.doubleQuant } : null,
+          quantization:
+            config.method === 'qlora'
+              ? { bits: 4, quant_type: config.quantType, double_quant: config.doubleQuant }
+              : null,
         },
         null,
         2

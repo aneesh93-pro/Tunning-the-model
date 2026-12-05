@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -23,7 +23,7 @@ import {
   buildDatasetBundleDocs,
   type DatasetBundleDocId,
 } from '../utils/folderBundles';
-import type { DatasetRecord } from '../shared/types';
+import type { DatasetFormat, DatasetRecord } from '../shared/types';
 import type { NavSection } from './OverviewView';
 
 interface DatasetManagerViewProps {
@@ -52,6 +52,9 @@ export function DatasetManagerView({
   const isDark = useIsDark();
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(externalSelectedDatasetId ?? null);
+  const [datasetSearch, setDatasetSearch] = useState('');
+  const [formatFilter, setFormatFilter] = useState<'all' | DatasetFormat>('all');
+
   const [previewRows, setPreviewRows] = useState<Record<string, unknown>[]>([]);
   const [processedPreview, setProcessedPreview] = useState<{
     cleanedSample?: Record<string, unknown>[];
@@ -72,7 +75,7 @@ export function DatasetManagerView({
   const [notice, setNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Upload form state
+  // Paste / Create Modal state
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [pasteName, setPasteName] = useState('');
   const [pasteFileName, setPasteFileName] = useState('custom_dataset.jsonl');
@@ -100,6 +103,19 @@ export function DatasetManagerView({
     link.remove();
   };
 
+  const applyDatasetDetail = (detail: Awaited<ReturnType<typeof api.getDatasetDetail>>) => {
+    setPreviewRows(detail.previewRows);
+    setProcessedPreview(detail.processedPreview);
+    setMapInstruction(detail.dataset.columnMapping?.instruction || '');
+    setMapInput(detail.dataset.columnMapping?.input || '');
+    setMapOutput(detail.dataset.columnMapping?.output || '');
+    if (detail.dataset.splits) {
+      setTrainRatio(detail.dataset.splits.trainRatio);
+      setValRatio(detail.dataset.splits.valRatio);
+      setTestRatio(detail.dataset.splits.testRatio);
+    }
+  };
+
   const loadDatasets = async (preserveId?: string) => {
     setLoading(true);
     try {
@@ -118,11 +134,7 @@ export function DatasetManagerView({
         setSelectedId(target);
         onSelectForTraining(target);
         const detail = await api.getDatasetDetail(target);
-        setPreviewRows(detail.previewRows);
-        setProcessedPreview(detail.processedPreview);
-        setMapInstruction(detail.dataset.columnMapping?.instruction || '');
-        setMapInput(detail.dataset.columnMapping?.input || '');
-        setMapOutput(detail.dataset.columnMapping?.output || '');
+        applyDatasetDetail(detail);
       } else {
         setSelectedId(null);
         onSelectForTraining('');
@@ -163,15 +175,24 @@ export function DatasetManagerView({
     setPreviewTab('raw');
     try {
       const detail = await api.getDatasetDetail(id);
-      setPreviewRows(detail.previewRows);
-      setProcessedPreview(detail.processedPreview);
-      setMapInstruction(detail.dataset.columnMapping?.instruction || '');
-      setMapInput(detail.dataset.columnMapping?.input || '');
-      setMapOutput(detail.dataset.columnMapping?.output || '');
+      applyDatasetDetail(detail);
     } catch (err) {
       setError((err as Error).message);
     }
   };
+
+  const filteredDatasets = useMemo(() => {
+    const q = datasetSearch.trim().toLowerCase();
+    return datasets.filter((ds) => {
+      if (formatFilter !== 'all' && ds.format !== formatFilter) return false;
+      if (!q) return true;
+      return (
+        ds.name.toLowerCase().includes(q) ||
+        ds.fileName.toLowerCase().includes(q) ||
+        ds.fileType.toLowerCase().includes(q)
+      );
+    });
+  }, [datasets, datasetSearch, formatFilter]);
 
   const uploadSelectedFile = async (file: File) => {
     setBusy(true);
@@ -181,7 +202,7 @@ export function DatasetManagerView({
       const created = await api.uploadDatasetFile(file);
       onSelectForTraining(created.id);
       setNotice(
-        `Uploaded "${created.fileName}" (${created.rowCount} rows, ${created.columnCount} attributes) and set as active workspace dataset for Fine-Tuning Studio, Evaluation, Comparison, and Playground.`
+        `Uploaded "${created.fileName}" (${created.rowCount} rows, ${created.columnCount} attributes) and set as active workspace dataset.`
       );
       await loadDatasets(created.id);
       onDatasetsChanged?.(created.id);
@@ -250,7 +271,7 @@ export function DatasetManagerView({
     setError(null);
     try {
       await api.validateDataset(selected.id, buildMappingPayload());
-      setNotice('Schema validation completed.');
+      setNotice('Schema validation and column mapping updated.');
       await loadDatasets(selected.id);
     } catch (err) {
       setError((err as Error).message);
@@ -280,7 +301,7 @@ export function DatasetManagerView({
       });
       onSelectForTraining(updated.id);
       setNotice(
-        `Dataset training-ready: ${updated.splits?.trainCount} train / ${updated.splits?.valCount} val / ${updated.splits?.testCount} test (0 leakage overlap). Your processed dataset & splits are ready to use across Fine-Tuning Studio, Evaluation, Comparison, and Playground.`
+        `Dataset training-ready: ${updated.splits?.trainCount} train / ${updated.splits?.valCount} val / ${updated.splits?.testCount} test (Leakage-free: ${updated.splits?.leakageFree ? 'Verified' : 'Warning'}).`
       );
       setPreviewTab('cleaned');
       await loadDatasets(selected.id);
@@ -314,6 +335,8 @@ export function DatasetManagerView({
         ? 3
         : 1;
 
+  const availableColumns = selected?.validationReport?.columns ?? [];
+
   return (
     <div
       className="space-y-6"
@@ -329,7 +352,7 @@ export function DatasetManagerView({
       onDrop={handleDropFile}
     >
       <div
-        className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl transition-colors ${
+        className={`flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-xl transition-colors ${
           dragActive
             ? 'ring-2 ring-blue-500/70 bg-blue-500/[0.06] p-3 -m-3'
             : ''
@@ -340,17 +363,18 @@ export function DatasetManagerView({
             Dataset Manager
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Upload or drop CSV, TSV, JSON, JSONL, NDJSON, or TXT files — all attributes present in your dataset are preserved for Fine-Tuning Studio.
+            Upload CSV, TSV, JSON, JSONL, NDJSON, or TXT files from your device, inspect schemas, and generate leakage-free train/validation/test splits.
           </p>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <LiquidButton
             type="button"
             variant="outline"
             size="sm"
+            disabled={busy}
             onClick={() => setShowPasteModal(true)}
           >
-            Paste / Create Dataset
+            Paste / Create
           </LiquidButton>
           <LiquidButton
             type="button"
@@ -428,20 +452,43 @@ export function DatasetManagerView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Dataset List */}
         <div className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] overflow-hidden self-start">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Datasets ({datasets.length})
-            </h2>
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-white/[0.08] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                Datasets ({filteredDatasets.length} / {datasets.length})
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="search"
+                aria-label="Search datasets"
+                value={datasetSearch}
+                onChange={(e) => setDatasetSearch(e.target.value)}
+                placeholder="Filter datasets..."
+                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
+              />
+              <select
+                aria-label="Filter datasets by format"
+                value={formatFilter}
+                onChange={(e) => setFormatFilter(e.target.value as 'all' | DatasetFormat)}
+                className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
+              >
+                <option value="all">All</option>
+                <option value="instruction">Instruction</option>
+                <option value="conversational">Chat</option>
+                <option value="raw_text">Raw Text</option>
+              </select>
+            </div>
           </div>
           {loading ? (
             <div className="p-6 text-xs text-slate-500">Loading datasets...</div>
-          ) : datasets.length === 0 ? (
+          ) : filteredDatasets.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
-              No datasets uploaded yet.
+              {datasets.length === 0 ? 'No datasets uploaded yet.' : 'No datasets match the active filter.'}
             </div>
           ) : (
-            <ul className="divide-y divide-slate-200 dark:divide-white/[0.06]">
-              {datasets.map((ds) => {
+            <ul className="divide-y divide-slate-200 dark:divide-white/[0.06] max-h-[540px] overflow-y-auto">
+              {filteredDatasets.map((ds) => {
                 const isActive = ds.id === selectedId;
                 return (
                   <li key={ds.id}>
@@ -491,8 +538,8 @@ export function DatasetManagerView({
             </div>
           ) : (
             <>
-              {/* Summary & Actions */}
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/90 liquid-glass-surface p-5">
+              {/* Summary, Transforms & Quality Diagnostics */}
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/90 liquid-glass-surface p-5 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
                     <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -536,7 +583,7 @@ export function DatasetManagerView({
 
                 {/* Column Statistics & Validation Notices */}
                 {selected.validationReport && (
-                  <div className="mt-5 overflow-x-auto border-t border-slate-200 dark:border-white/[0.06] pt-4 space-y-3">
+                  <div className="overflow-x-auto border-t border-slate-200 dark:border-white/[0.06] pt-4 space-y-3">
                     {selected.validationReport.errors.length > 0 && (
                       <div className="rounded-lg border border-red-500/35 bg-red-50/90 dark:bg-[#220F14]/90 px-3 py-2 text-xs text-red-700 dark:text-red-300 space-y-0.5">
                         {selected.validationReport.errors.map((errMsg, idx) => (
@@ -582,7 +629,7 @@ export function DatasetManagerView({
 
               {/* Preprocessing & Leakage-Free Split Controls */}
               <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal className="w-4 h-4 text-blue-500" />
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -597,7 +644,7 @@ export function DatasetManagerView({
                   )}
                 </div>
 
-                {selected.validationReport && selected.validationReport.columns.length > 0 && (
+                {availableColumns.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
@@ -610,7 +657,7 @@ export function DatasetManagerView({
                         className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono text-slate-900 dark:text-slate-100"
                       >
                         <option value="">Auto-detect (all attributes)</option>
-                        {selected.validationReport.columns.map((col) => (
+                        {availableColumns.map((col) => (
                           <option key={col.name} value={col.name}>
                             {col.name}
                           </option>
@@ -628,7 +675,7 @@ export function DatasetManagerView({
                         className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono text-slate-900 dark:text-slate-100"
                       >
                         <option value="">Auto-detect / optional</option>
-                        {selected.validationReport.columns.map((col) => (
+                        {availableColumns.map((col) => (
                           <option key={col.name} value={col.name}>
                             {col.name}
                           </option>
@@ -646,7 +693,7 @@ export function DatasetManagerView({
                         className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono text-slate-900 dark:text-slate-100"
                       >
                         <option value="">Auto-detect (all attributes)</option>
-                        {selected.validationReport.columns.map((col) => (
+                        {availableColumns.map((col) => (
                           <option key={col.name} value={col.name}>
                             {col.name}
                           </option>
@@ -665,7 +712,7 @@ export function DatasetManagerView({
                       type="number"
                       step="0.05"
                       min="0.1"
-                      max="1"
+                      max="0.95"
                       value={trainRatio}
                       onChange={(e) => setTrainRatio(Number(e.target.value))}
                       className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono tabular-nums"
@@ -692,7 +739,7 @@ export function DatasetManagerView({
                     <input
                       type="number"
                       step="0.05"
-                      min="0"
+                      min="0.05"
                       max="0.5"
                       value={testRatio}
                       onChange={(e) => setTestRatio(Number(e.target.value))}
@@ -713,7 +760,7 @@ export function DatasetManagerView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                  <div className="flex items-center gap-5 text-xs">
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
                     <label className="inline-flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
@@ -730,7 +777,7 @@ export function DatasetManagerView({
                         onChange={(e) => setDropMissing(e.target.checked)}
                         className="rounded border-slate-300 dark:border-white/20"
                       />
-                      Drop incomplete rows
+                      Drop incomplete
                     </label>
                   </div>
                   <div className="flex items-center gap-2.5">
@@ -1044,7 +1091,7 @@ export function DatasetManagerView({
                       </a>
                       <a
                         href={`/api/datasets/${selected.id}/export?split=all&format=zip`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-white/95 bg-white/85 hover:bg-white text-slate-900 dark:border-white/90 dark:bg-white/[0.86] dark:hover:bg-white dark:text-slate-950 backdrop-blur-xl shadow-[0_4px_18px_rgba(255,255,255,0.2),inset_0_1px_0_rgba(255,255,255,0.9)] transition-all ml-auto"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-white/90 bg-slate-900 text-white hover:bg-slate-800 dark:bg-white/[0.88] dark:hover:bg-white dark:text-slate-950 backdrop-blur-xl transition-all ml-auto"
                       >
                         <Archive className="w-3.5 h-3.5" />
                         Download Complete Bundle (.zip)
@@ -1145,7 +1192,7 @@ export function DatasetManagerView({
                           ))}
                       </div>
                     </div>
-                    <div className="overflow-x-auto max-h-72">
+                    <div className="overflow-x-auto max-h-80">
                       {previewMode === 'table' && previewAttrKeys.length > 0 ? (
                         <table className="w-full text-left text-xs">
                           <thead className="border-b border-slate-200 dark:border-white/[0.06] text-slate-500 dark:text-slate-400 bg-slate-50/70 dark:bg-white/[0.02]">

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { applyThreeShaderSafetyFixes } from '../../utils/threeShaderFixes';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 
 applyThreeShaderSafetyFixes();
 
@@ -423,6 +424,11 @@ export const PaperCrumple = ({
     );
     root.style.setProperty('--pc-image-width', `${initialWidth * initialScale}px`);
     root.style.setProperty('--pc-image-height', `${initialHeight * initialScale}px`);
+
+    if (!detectWebGLSupport().supported) {
+      setStatus('error');
+      return;
+    }
 
     let renderer: THREE.WebGLRenderer;
     try {

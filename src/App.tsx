@@ -10,24 +10,23 @@ import {
   History,
   Layers,
   LayoutDashboard,
-  Menu,
   Moon,
   Plus,
   Settings,
   SquareTerminal,
   Sun,
   Upload,
-  X,
 } from 'lucide-react';
 import { ClickSpark } from './components/reactbits/ClickSpark';
-import Dock from './components/reactbits/Dock';
 import GradientASCII from './components/reactbits/GradientASCII';
 import { SiteFooter } from './components/SiteFooter';
 import { WelcomeIntro } from './components/WelcomeIntro';
 import { AiOrb, orbStateFor } from '@/components/ui/ai-orb';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
-import { UserCursor } from '@/components/ui/user-cursor';
+import { LiquidGlassTabBar } from '@/components/ui/liquid-glass-tab-bar';
+import { Cursor, CursorFollow, CursorProvider } from '@/components/ui/cursor';
 import { api, type OverviewResponse } from './lib/api';
 import type { DatasetRecord } from './shared/types';
 import {
@@ -68,24 +67,35 @@ const TrainingMonitorView = lazy(() =>
   import('./views/TrainingMonitorView').then((m) => ({ default: m.TrainingMonitorView })),
 );
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'datasets', label: 'Dataset Manager', icon: Database },
-  { id: 'models', label: 'Model Hub', icon: Cpu },
-  { id: 'studio', label: 'Fine-Tuning Studio', icon: FlaskConical },
-  { id: 'monitor', label: 'Training Monitor', icon: Activity },
-  { id: 'playground', label: 'Model Playground', icon: SquareTerminal },
-  { id: 'evaluation', label: 'Evaluation Center', icon: BarChart3 },
-  { id: 'comparison', label: 'Model Comparison', icon: GitCompare },
-  { id: 'registry', label: 'Model Registry', icon: Layers },
-  { id: 'history', label: 'Experiment History', icon: History },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_ITEMS: Array<{
+  id: NavSection;
+  label: string;
+  shortLabel: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: LayoutDashboard },
+  { id: 'datasets', label: 'Dataset Manager', shortLabel: 'Datasets', icon: Database },
+  { id: 'models', label: 'Model Hub', shortLabel: 'Models', icon: Cpu },
+  { id: 'studio', label: 'Fine-Tuning Studio', shortLabel: 'Studio', icon: FlaskConical },
+  { id: 'monitor', label: 'Training Monitor', shortLabel: 'Monitor', icon: Activity },
+  { id: 'playground', label: 'Model Playground', shortLabel: 'Playground', icon: SquareTerminal },
+  { id: 'evaluation', label: 'Evaluation Center', shortLabel: 'Evaluate', icon: BarChart3 },
+  { id: 'comparison', label: 'Model Comparison', shortLabel: 'Compare', icon: GitCompare },
+  { id: 'registry', label: 'Model Registry', shortLabel: 'Registry', icon: Layers },
+  { id: 'history', label: 'Experiment History', shortLabel: 'History', icon: History },
+  { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
 ];
 
 export default function App() {
   const [section, setSection] = useState<NavSection>('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof window === 'undefined') return 'light';
+    try {
+      return window.localStorage.getItem('minimind_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
 
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -183,12 +193,16 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
+    try {
+      window.localStorage.setItem('minimind_theme', theme);
+    } catch {
+      // ignore storage failures
+    }
   }, [theme]);
 
   const handleNavigate = (target: NavSection, expId?: string) => {
     if (expId) setActiveExperimentId(expId);
     setSection(target);
-    setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -212,19 +226,37 @@ export default function App() {
       duration={340}
       className="min-h-screen"
     >
-    <UserCursor
-      fullScreen
-      name={`Aneesh · ${activeNavLabel}`}
-      color="#000000"
-      directionAwareTilt
-      labelTiltStrength={8}
-      pressScale={0.9}
-      trigger="hover"
-      hideNativeCursor
-      zIndex={70}
-    />
+    <CursorProvider global anchor="tip">
+      <Cursor>
+        <svg
+          className="size-6 text-black drop-shadow-[0_2px_8px_rgba(255,255,255,0.28)]"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
+          <path
+            fill="currentColor"
+            stroke="#FFFFFF"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            d="M1.8 4.4 7 36.2c.3 1.8 2.6 2.3 3.6.8l3.9-5.7c1.7-2.5 4.5-4.1 7.5-4.3l6.9-.5c1.8-.1 2.5-2.4 1.1-3.5L5 2.5c-1.4-1.1-3.5 0-3.3 1.9Z"
+          />
+        </svg>
+      </Cursor>
+      <CursorFollow
+        align="bottom-right"
+        sideOffset={14}
+        transition={{ stiffness: 520, damping: 34, mass: 0.45 }}
+      >
+        <div className="bg-black text-white border border-white/25 px-2.5 py-1 rounded-lg text-xs font-medium shadow-lg whitespace-nowrap flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-white/85" aria-hidden="true" />
+          <span>Aneesh · {activeNavLabel}</span>
+        </div>
+      </CursorFollow>
+    </CursorProvider>
     <WelcomeIntro theme={theme} />
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#090B10] text-slate-900 dark:text-slate-100 relative overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#090B10] text-slate-900 dark:text-slate-100 relative overflow-x-clip">
       {/* Global Interactive GradientASCII Horizon Background */}
       <div
         aria-hidden="true"
@@ -259,133 +291,35 @@ export default function App() {
         <div className="absolute inset-x-0 top-0 h-60 bg-gradient-to-b from-[#F8FAFC]/95 via-[#F8FAFC]/70 to-transparent dark:from-[#090B10]/95 dark:via-[#090B10]/70 dark:to-transparent" />
       </div>
 
-      {/* Desktop Left Dock Rail */}
-      <aside
-        aria-label="Primary navigation"
-        className="hidden md:flex flex-col shrink-0 w-[86px] border-r border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#0C0F16]/80 backdrop-blur-xl sticky top-0 h-screen overflow-visible z-30"
-      >
-        <div
-          title={`MiniMind AI · ${workspaceName}`}
-          className="h-14 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-center shrink-0"
-        >
-          <button
-            type="button"
-            aria-label="MiniMind AI Home"
-            onClick={() => handleNavigate('overview')}
-            className="rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60"
-          >
-            <LiquidGlassLogo size="sm" variant="tile" theme={theme} interactive />
-          </button>
-        </div>
-
-        <nav
-          aria-label="Workspace Dock"
-          className="relative flex-1 overflow-visible"
-        >
-          <Dock
-            position="left"
-            theme={theme}
-            baseItemSize={40}
-            magnification={56}
-            distance={140}
-            panelHeight={54}
-            gap={6}
-            roundness={0.55}
-            showLabels
-            showIndicators
-            showBadges
-            accentColor="#3B82F6"
-            className="!left-1/2 !-translate-x-1/2"
-            items={NAV_ITEMS.map((item) => ({
-              icon: <item.icon className="w-[18px] h-[18px]" />,
-              label: item.label,
-              active: section === item.id,
-              badge: item.id === 'monitor' && runningJobsCount > 0 ? runningJobsCount : undefined,
-              onClick: () => handleNavigate(item.id),
-            }))}
-          />
-        </nav>
-
-        <div
-          title={
-            overview?.hardware.gpuAvailable
-              ? overview.hardware.gpuName ?? 'GPU Engine'
-              : `${overview?.hardware.cpuCores ?? 4} vCPU · CPU Engine`
-          }
-          className="py-2.5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col items-center justify-center text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0"
-        >
-          <span className="uppercase tracking-wider">
-            {overview?.hardware.gpuAvailable ? 'GPU' : 'CPU'}
-          </span>
-        </div>
-      </aside>
-
-      {/* Mobile Sidebar Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-10 w-64 bg-white dark:bg-[#0C0F16] border-r border-slate-200 dark:border-white/[0.08] flex flex-col">
-            <div className="h-14 px-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <LiquidGlassLogo size="xs" variant="tile" theme={theme} interactive={false} />
-                <span className="font-display font-semibold text-sm">MiniMind AI</span>
-              </div>
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 relative z-10 pb-24 sm:pb-28">
+        {/* Sticky Top Utility Bar */}
+        <header className="border-b border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#0C0F16]/82 backdrop-blur-xl sticky top-0 z-30">
+          <div className="max-w-[1440px] w-full mx-auto h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-md text-slate-500"
+                aria-label="MiniMind AI Home"
+                title={`MiniMind AI · ${workspaceName}`}
+                onClick={() => handleNavigate('overview')}
+                className="rounded-xl flex items-center gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60"
               >
-                <X className="w-4 h-4" />
+                <LiquidGlassLogo size="sm" variant="tile" theme={theme} interactive />
               </button>
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <span className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 hidden sm:inline">
+                  MiniMind AI
+                </span>
+                <span className="text-slate-400 hidden sm:inline">/</span>
+                <span className="text-slate-500 dark:text-slate-400 hidden lg:inline truncate">
+                  {workspaceName}
+                </span>
+                <span className="text-slate-400 hidden lg:inline">/</span>
+                <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
+                  {activeNavLabel}
+                </span>
+              </div>
             </div>
-            <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-              {NAV_ITEMS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium ${
-                    section === item.id
-                      ? 'bg-blue-600/10 text-blue-600 dark:text-blue-400'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <item.icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </nav>
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 relative z-10">
-        {/* Top Bar */}
-        <header className="h-14 px-3 sm:px-6 border-b border-slate-200/80 dark:border-white/[0.08] bg-white/80 dark:bg-[#0C0F16]/80 backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 sticky top-0 z-30">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              aria-label="Open navigation menu"
-              onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.05] shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="text-slate-500 dark:text-slate-400 hidden sm:inline truncate">
-                {workspaceName}
-              </span>
-              <span className="text-slate-400 hidden sm:inline">/</span>
-              <span className="font-medium text-slate-900 dark:text-slate-100 truncate">
-                {activeNavLabel}
-              </span>
-            </div>
-          </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {datasets.length > 0 && (
@@ -506,6 +440,7 @@ export default function App() {
               <span className="hidden sm:inline">New Experiment</span>
               <span className="sm:hidden">New</span>
             </LiquidButton>
+            </div>
           </div>
         </header>
 
@@ -523,6 +458,7 @@ export default function App() {
               </button>
             </div>
           )}
+          <ErrorBoundary resetKey={section} title={`${activeNavLabel} encountered an error`}>
           <Suspense
             fallback={
               <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/70 dark:bg-[#11141C]/70 p-8 text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -636,9 +572,32 @@ export default function App() {
               />
             )}
           </Suspense>
+          </ErrorBoundary>
         </main>
 
-        <SiteFooter onNavigate={handleNavigate} theme={theme} />
+        {section === 'overview' && <SiteFooter onNavigate={handleNavigate} theme={theme} />}
+
+        {/* Floating Bottom Horizontal Liquid Glass Navigation Bar */}
+        <nav
+          aria-label="Primary navigation"
+          className="fixed bottom-2 sm:bottom-3 inset-x-0 z-40 pointer-events-none flex justify-center px-2 sm:px-6"
+        >
+          <div className="pointer-events-auto w-full max-w-[1320px]">
+            <LiquidGlassTabBar
+              variant="navbar"
+              theme={theme}
+              activeId={section}
+              onSelect={(id) => handleNavigate(id as NavSection)}
+              items={NAV_ITEMS.map((item) => ({
+                id: item.id,
+                label: item.label,
+                shortLabel: item.shortLabel,
+                icon: <item.icon className="w-[17px] h-[17px]" />,
+                badge: item.id === 'monitor' && runningJobsCount > 0 ? runningJobsCount : undefined,
+              }))}
+            />
+          </div>
+        </nav>
       </div>
     </div>
     </ClickSpark>

@@ -8,6 +8,7 @@ import {
   preprocessAndSplitDataset,
   validateDatasetRows,
 } from '../src/ml/datasetProcessor.ts';
+import type { DatasetRecord } from '../src/shared/types.ts';
 
 installSqliteWarningFilter();
 const require = createRequire(import.meta.url);

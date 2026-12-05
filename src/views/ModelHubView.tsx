@@ -46,6 +46,8 @@ const TOOL_FILTERS: Array<{
   icon: typeof Globe;
 }> = [
   { id: 'all', label: 'All AI Tools', color: 'graphite', icon: Globe },
+  { id: 'Open SLM', label: 'Open SLMs', color: 'purple', icon: Cpu },
+  { id: 'open-weights', label: 'Llama & Mistral', color: 'silver', icon: Layers },
   { id: 'ChatGPT', label: 'ChatGPT', color: 'teal', icon: MessageSquare },
   { id: 'Claude', label: 'Claude', color: 'orange', icon: BrainCircuit },
   { id: 'Gemini', label: 'Gemini', color: 'blue', icon: Sparkles },
@@ -57,9 +59,16 @@ const TOOL_FILTERS: Array<{
     color: 'linear-gradient(135deg, hsl(192, 90%, 54%), hsl(218, 86%, 48%))',
     icon: Sparkles,
   },
-  { id: 'Open SLM', label: 'Open SLMs', color: 'purple', icon: Cpu },
-  { id: 'open-weights', label: 'Llama & Mistral', color: 'silver', icon: Layers },
 ];
+
+const OPEN_SLM_TOOLS = new Set([
+  'Open SLM',
+  'SmolLM',
+  'Qwen',
+  'Phi',
+  'Gemma',
+  'GPT-2',
+]);
 
 export function ModelHubView({
   selectedModelId,
@@ -86,15 +95,19 @@ export function ModelHubView({
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const loadModels = async () => {
+    try {
+      const res = await api.getAvailableModels();
+      setModels(res.models);
+      setHardware(res.hardware);
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   useEffect(() => {
-    api
-      .getAvailableModels()
-      .then((res) => {
-        setModels(res.models);
-        setHardware(res.hardware);
-        setError(null);
-      })
-      .catch((err) => setError((err as Error).message));
+    void loadModels();
   }, []);
 
   const filteredModels = useMemo(() => {
@@ -106,12 +119,16 @@ export function ModelHubView({
           ? true
           : activeTool === 'open-weights'
             ? tool === 'Llama' || tool === 'Mistral'
-            : tool === activeTool;
+            : activeTool === 'Open SLM'
+              ? OPEN_SLM_TOOLS.has(tool)
+              : tool === activeTool;
       if (!matchesTool) return false;
+
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
         m.repoId.toLowerCase().includes(q) ||
+        (m.family ?? '').toLowerCase().includes(q) ||
         (m.provider ?? m.source).toLowerCase().includes(q) ||
         m.description.toLowerCase().includes(q)
       );
@@ -161,10 +178,10 @@ export function ModelHubView({
             AI Tools &amp; Model Hub
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Browse flagship AI tool models (ChatGPT, Claude, Gemini, DeepSeek, NVIDIA NIM, Z.ai GLM) and local open-weight SLMs — test any model directly in Playground or configure LoRA fine-tuning.
+            Explore local SLMs (SmolLM, Qwen, Phi, Gemma, Llama, Mistral, GPT-2), NVIDIA NIM, Z.ai GLM, and frontier AI models.
           </p>
         </div>
-        <div className="text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">
+        <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
           Showing {filteredModels.length} / {models.length} models
         </div>
       </div>
@@ -219,31 +236,33 @@ export function ModelHubView({
         spotlightColor={isDark ? 'rgba(59, 130, 246, 0.14)' : 'rgba(37, 99, 235, 0.08)'}
         className="p-5 sm:p-6 space-y-5"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Filter by AI Tool &amp; Model Family
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Click a glass icon to filter models by ChatGPT, Claude, Gemini, DeepSeek, NVIDIA NIM, Z.ai GLM, or Open SLMs
+              Filter across local SLMs, Llama &amp; Mistral, ChatGPT, Claude, Gemini, DeepSeek, NVIDIA NIM, and Z.ai GLM.
             </p>
           </div>
-          <input
-            type="search"
-            aria-label="Search models by name or provider"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search GPT-4o, Claude, Gemini, Nemotron, GLM..."
-            className="w-full sm:w-80 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Search models by name or provider"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search SmolLM, Qwen, Llama, ChatGPT, Gemini..."
+              className="w-full sm:w-72 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
+            />
+          </div>
         </div>
 
         <div className="pt-1 pb-6">
           <GlassIcons
             items={glassFilterItems}
-            size={62}
-            gap={44}
-            columns={5}
+            size={60}
+            gap={40}
+            columns={6}
             roundness={0.55}
             refraction={0.75}
             bevel={0.55}
@@ -252,7 +271,7 @@ export function ModelHubView({
             tint={isDark ? '#dfdfdf' : '#ffffff'}
             tintOpacity={isDark ? 0.18 : 0.28}
             plate="tilt"
-            tilt={26}
+            tilt={24}
             hover="lift"
             labels="always"
             intro={false}
@@ -262,32 +281,34 @@ export function ModelHubView({
       </SpotlightCard>
 
       {/* Hugging Face Repository Validator */}
-      <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-              Verify Hugging Face or Provider Model Identifier
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={customRepo}
-                onChange={(e) => setCustomRepo(e.target.value)}
-                placeholder="org/model-name"
-                className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono"
-              />
-              <LiquidButton
-                type="button"
-                variant="default"
-                disabled={checking}
-                onClick={() => handleValidateRepo(customRepo)}
-                className="whitespace-nowrap"
-              >
-                <Search className="w-3.5 h-3.5" />
-                {checking ? 'Inspecting...' : 'Validate Repo'}
-              </LiquidButton>
-            </div>
-          </div>
+      <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5 space-y-3">
+        <div>
+          <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            Hugging Face Repository Validator
+          </h2>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Inspect any Hugging Face repository ID to verify architecture compatibility and recommended LoRA target modules.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+          <input
+            type="text"
+            aria-label="Hugging Face Repo ID"
+            value={customRepo}
+            onChange={(e) => setCustomRepo(e.target.value)}
+            placeholder="org/model-name"
+            className="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono"
+          />
+          <LiquidButton
+            type="button"
+            variant="default"
+            disabled={checking}
+            onClick={() => handleValidateRepo(customRepo)}
+            className="whitespace-nowrap shrink-0"
+          >
+            <Search className="w-3.5 h-3.5" />
+            {checking ? 'Inspecting...' : 'Validate Repo'}
+          </LiquidButton>
         </div>
         {validationResult && (
           <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.06] text-xs flex flex-wrap items-center gap-4">
@@ -327,7 +348,12 @@ export function ModelHubView({
             const isSelected = m.id === selectedModelId;
             const totalRam = hardware?.totalMemoryGb ?? 12;
             const qloraFits = m.estimatedQloraMemoryGb <= totalRam;
-            const isLocal = m.trainableLocally !== false;
+            const accessLabel =
+              m.trainableLocally !== false
+                ? qloraFits
+                  ? 'Local Fine-Tuning Ready'
+                  : 'High VRAM Recommended'
+                : 'Cloud / API Reference';
 
             return (
               <SpotlightCard
@@ -353,7 +379,7 @@ export function ModelHubView({
                       {m.name}
                     </h2>
                   </div>
-                  <span className="text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0 text-right">
                     {m.parameterCount} · {m.license}
                   </span>
                 </div>
@@ -382,7 +408,7 @@ export function ModelHubView({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500 dark:text-slate-400">Methods</dt>
+                    <dt className="text-slate-500 dark:text-slate-400">Supported Methods</dt>
                     <dd className="font-mono uppercase text-slate-900 dark:text-slate-100">
                       {m.supportedMethods.join(' · ')}
                     </dd>
@@ -390,22 +416,18 @@ export function ModelHubView({
                 </dl>
 
                 <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.06]">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-                    Inspectable LoRA Target Modules
-                  </div>
-                  <div className="text-xs font-mono text-slate-700 dark:text-slate-300">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    LoRA Modules:{' '}
+                  </span>
+                  <span className="text-xs font-mono text-slate-700 dark:text-slate-300">
                     {m.targetModules.join(', ')}
-                  </div>
+                  </span>
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <Cpu className="w-3.5 h-3.5" />
-                    {isLocal
-                      ? qloraFits
-                        ? 'Local CPU/QLoRA Ready'
-                        : 'High VRAM recommended'
-                      : 'Playground & Eval Benchmark Ready'}
+                    {accessLabel}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {onTestInPlayground && (

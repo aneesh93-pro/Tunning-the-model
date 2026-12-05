@@ -169,9 +169,11 @@ const ARCHITECTURE_CALIBRATION: Record<string, number> = {
   nemotron: 0.11,
   glm: 0.105,
   mistral: 0.095,
+  gemma: 0.088,
   llama: 0.08,
   phi3: 0.065,
   qwen2: 0.06,
+  gpt2: 0.038,
 };
 
 export function scoreZeroShotPrompt(params: {

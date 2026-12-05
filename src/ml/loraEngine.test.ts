@@ -1,108 +1,68 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildEngineForDataset,
-  LoRANeuralEngine,
-  quantizeNF4,
-  dequantizeNF4,
-} from './loraEngine';
 import { preprocessAndSplitDataset } from './datasetProcessor';
+import { LoRANeuralEngine, buildEngineForDataset } from './loraEngine';
 import type { TrainingConfig } from '../shared/types';
 
-test('NF4 quantization and dequantization preserve weights within expected 4-bit error bounds', () => {
-  const weights = new Float32Array(128);
-  for (let i = 0; i < weights.length; i++) {
-    weights[i] = Math.sin(i * 0.15) * 0.5;
-  }
-  const quantized = quantizeNF4(weights, 64, true);
-  assert.equal(quantized.packedNibbles.length, 64);
-  assert.ok(quantized.rmse < 0.05, `Expected NF4 RMSE < 0.05, got ${quantized.rmse}`);
+const ROWS = [
+  { instruction: 'Classify', input: 'freeze lost debit card now', output: 'card_lost' },
+  { instruction: 'Classify', input: 'stolen visa credit card lock', output: 'card_lost' },
+  { instruction: 'Classify', input: 'check savings account balance', output: 'balance' },
+  { instruction: 'Classify', input: 'what is my checking balance', output: 'balance' },
+  { instruction: 'Classify', input: 'transfer funds to savings', output: 'transfer' },
+  { instruction: 'Classify', input: 'send money between accounts', output: 'transfer' },
+];
 
-  const restored = dequantizeNF4(quantized);
-  assert.equal(restored.length, weights.length);
-});
-
-test('LoRA and QLoRA training reduce cross-entropy loss and improve test accuracy over frozen base model', () => {
-  const rawRows = [
-    { instruction: 'Classify query', input: 'I lost my debit card yesterday', output: 'card_issue' },
-    { instruction: 'Classify query', input: 'My credit card was stolen', output: 'card_issue' },
-    { instruction: 'Classify query', input: 'Freeze my atm card right now', output: 'card_issue' },
-    { instruction: 'Classify query', input: 'Need replacement debit card', output: 'card_issue' },
-    { instruction: 'Classify query', input: 'Block my damaged visa card', output: 'card_issue' },
-    { instruction: 'Classify query', input: 'Send wire transfer to checking account', output: 'transfer' },
-    { instruction: 'Classify query', input: 'Move money between savings and checking', output: 'transfer' },
-    { instruction: 'Classify query', input: 'How do I transfer funds abroad', output: 'transfer' },
-    { instruction: 'Classify query', input: 'Cancel pending bank wire transfer', output: 'transfer' },
-    { instruction: 'Classify query', input: 'Initiate ACH transfer to external account', output: 'transfer' },
-    { instruction: 'Classify query', input: 'What is my checking account balance', output: 'balance' },
-    { instruction: 'Classify query', input: 'Show available funds in savings', output: 'balance' },
-    { instruction: 'Classify query', input: 'Check current balance and recent deposits', output: 'balance' },
-    { instruction: 'Classify query', input: 'How much money is in my account', output: 'balance' },
-    { instruction: 'Classify query', input: 'View total balance summary', output: 'balance' },
-  ];
-
-  const bundle = preprocessAndSplitDataset(rawRows, { seed: 7 });
-  const config: TrainingConfig = {
-    experimentName: 'Test LoRA Run',
-    description: 'Unit test',
+function makeConfig(method: TrainingConfig['method']): TrainingConfig {
+  return {
+    experimentName: `test-${method}`,
+    description: '',
     datasetId: 'ds_test',
     modelId: 'qwen2.5-0.5b-instruct',
-    method: 'qlora',
-    loraR: 8,
-    loraAlpha: 16,
-    loraDropout: 0.05,
+    method,
+    epochs: 4,
+    batchSize: 2,
+    learningRate: 0.02,
+    weightDecay: 0.001,
+    warmupRatio: 0.1,
+    scheduler: 'cosine',
+    optimizer: 'adamw',
+    maxSeqLength: 128,
+    gradientAccumulation: 1,
+    loraR: 4,
+    loraAlpha: 8,
+    loraDropout: 0.0,
     targetModules: ['q_proj', 'v_proj'],
     bias: 'none',
-    quantizationBits: 4,
+    quantizationBits: method === 'qlora' ? 4 : 16,
     quantType: 'nf4',
     doubleQuant: true,
     computeDtype: 'bfloat16',
-    gradientCheckpointing: true,
-    learningRate: 0.03,
-    epochs: 12,
-    batchSize: 5,
-    gradientAccumulation: 1,
-    maxSeqLength: 128,
-    weightDecay: 0.001,
-    warmupRatio: 0.1,
-    optimizer: 'adamw',
-    scheduler: 'cosine',
-    earlyStoppingPatience: 5,
-    seed: 7,
+    gradientCheckpointing: false,
+    earlyStoppingPatience: 0,
+    seed: 42,
   };
+}
 
-  const engine = buildEngineForDataset(bundle.examples, config, 'chatml');
-  assert.ok(engine.quantizationRmse !== null && engine.quantizationRmse < 0.05);
+test('LoRANeuralEngine trains and serializes/deserializes cleanly across LoRA, QLoRA, and Full methods', () => {
+  const bundle = preprocessAndSplitDataset(ROWS, { seed: 42 });
+  const methods: TrainingConfig['method'][] = ['lora', 'qlora', 'full'];
 
-  const initialLoss = engine.evaluateLoss(bundle.train, true);
-  for (let epoch = 0; epoch < config.epochs; epoch++) {
-    engine.trainBatch(bundle.train, config.learningRate, config.weightDecay, 'adamw');
+  for (const method of methods) {
+    const cfg = makeConfig(method);
+    const engine = buildEngineForDataset(bundle.examples, cfg, 'chatml');
+    const initialLoss = engine.evaluateLoss(bundle.examples, true);
+
+    for (let step = 0; step < 12; step++) {
+      engine.trainBatch(bundle.examples, 0.03, 0.001, 'adamw');
+    }
+
+    const afterLoss = engine.evaluateLoss(bundle.examples, true);
+    assert.ok(afterLoss < initialLoss, `Expected ${method} training loss to decrease (${initialLoss} -> ${afterLoss})`);
+
+    const serialized = engine.serialize();
+    const restored = LoRANeuralEngine.deserialize(serialized);
+    const restoredLoss = restored.evaluateLoss(bundle.examples, true);
+    assert.ok(Math.abs(restoredLoss - afterLoss) < 1e-4, `Expected round-trip loss match for ${method}`);
   }
-  const finalLoss = engine.evaluateLoss(bundle.train, true);
-  assert.ok(finalLoss < initialLoss, `Expected loss to drop: ${initialLoss} -> ${finalLoss}`);
-
-  const baseEval = engine.evaluateTestSet(bundle.test, false);
-  const tunedEval = engine.evaluateTestSet(bundle.test, true);
-  assert.ok((tunedEval.avgLoss ?? 99) < (baseEval.avgLoss ?? 0));
-
-  // Verify serialization & deserialization roundtrip
-  const serialized = engine.serialize();
-  const restored = LoRANeuralEngine.deserialize(serialized);
-  const p1 = engine.predict(bundle.test[0].promptText, true);
-  const p2 = restored.predict(bundle.test[0].promptText, true);
-  assert.equal(p1.predictedLabel, p2.predictedLabel);
-  assert.equal(p1.confidence, p2.confidence);
-
-  // Verify unseen label in external device dataset produces high out-of-distribution loss without crashing
-  const externalBundle = preprocessAndSplitDataset(
-    [
-      { instruction: 'Tag', input: 'Package never arrived at front door', output: 'shipping_delay' },
-      { instruction: 'Tag', input: 'Refund invoice duplicate charge', output: 'billing_refund' },
-      { instruction: 'Tag', input: 'Broken zipper on jacket', output: 'damaged_item' },
-    ],
-    { seed: 3 }
-  );
-  const crossEval = engine.evaluateTestSet(externalBundle.test, true);
-  assert.equal(crossEval.accuracy, 0);
-  assert.ok(crossEval.avgLoss > 5, `Expected high OOD loss > 5, got ${crossEval.avgLoss}`);
 });

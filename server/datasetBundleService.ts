@@ -26,7 +26,10 @@ export interface DatasetBundleRow {
  * Studio, Evaluation Center, Model Comparison, and Model Playground can use it
  * immediately without errors.
  */
-export function ensureDatasetBundlePrepared(datasetId: string): {
+export function ensureDatasetBundlePrepared(
+  datasetId: string,
+  options?: { forceRebuild?: boolean }
+): {
   datasetRow: DatasetBundleRow;
   bundle: ProcessedDatasetBundle;
   autoPrepared: boolean;
@@ -41,7 +44,7 @@ export function ensureDatasetBundlePrepared(datasetId: string): {
     throw new Error(`Dataset "${datasetId}" not found.`);
   }
 
-  if (row.processed_path && fs.existsSync(String(row.processed_path))) {
+  if (!options?.forceRebuild && row.processed_path && fs.existsSync(String(row.processed_path))) {
     const bundle = JSON.parse(
       fs.readFileSync(String(row.processed_path), 'utf-8')
     ) as ProcessedDatasetBundle;

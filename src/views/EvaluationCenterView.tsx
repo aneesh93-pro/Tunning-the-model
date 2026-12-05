@@ -31,6 +31,7 @@ import {
   pickPreferredDatasetId,
 } from '../utils/datasetSelection';
 import { api } from '../lib/api';
+import { useIsDark } from '../lib/useDarkMode';
 import { analyzeEvaluationRun } from '../ml/evaluationDiagnostics';
 import type { DatasetRecord, EvaluationRunRecord } from '../shared/types';
 import type { NavSection } from './OverviewView';
@@ -48,6 +49,7 @@ export function EvaluationCenterView({
   onDatasetImported,
   onNavigate,
 }: EvaluationCenterViewProps) {
+  const isDark = useIsDark();
   const [models, setModels] = useState<Array<{ ref: string; label: string; aiTool?: string }>>([]);
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
   const [evaluations, setEvaluations] = useState<EvaluationRunRecord[]>([]);
@@ -278,15 +280,20 @@ export function EvaluationCenterView({
 
   const modelGroups = [
     'Trained Adapter',
-    'NVIDIA NIM',
-    'Z.ai',
+    'SmolLM',
+    'Qwen',
+    'Phi',
+    'Gemma',
+    'Llama',
+    'Mistral',
+    'GPT-2',
     'ChatGPT',
     'Claude',
     'Gemini',
     'DeepSeek',
+    'NVIDIA NIM',
+    'Z.ai',
     'Open SLM',
-    'Llama',
-    'Mistral',
   ];
 
   const showWorkspaceGrid = Boolean(activeEval) || evaluations.length > 0;
@@ -350,6 +357,20 @@ export function EvaluationCenterView({
                   </optgroup>
                 );
               })}
+              {(() => {
+                const known = new Set(modelGroups);
+                const extra = models.filter((m) => !known.has(m.aiTool ?? 'Open SLM'));
+                if (extra.length === 0) return null;
+                return (
+                  <optgroup label="Other Models">
+                    {extra.map((m) => (
+                      <option key={m.ref} value={m.ref}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })()}
             </select>
           </div>
           <div className="flex-1">
@@ -746,11 +767,17 @@ export function EvaluationCenterView({
                           detail: string;
                         };
                         return (
-                          <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md">
-                            <div className="font-semibold text-blue-300">
+                          <div
+                            className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md ${
+                              isDark
+                                ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                                : 'border-slate-200 bg-white/95 text-slate-900'
+                            }`}
+                          >
+                            <div className="font-semibold text-blue-600 dark:text-blue-300">
                               {row.metric}: {row.value}%
                             </div>
-                            <div className="mt-0.5 text-[11px] text-slate-300 max-w-xs">
+                            <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 max-w-xs">
                               {row.detail}
                             </div>
                           </div>

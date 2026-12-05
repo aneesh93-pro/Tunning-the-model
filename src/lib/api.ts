@@ -31,6 +31,7 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
 export interface OverviewResponse {
   stats: {
     totalExperiments: number;
+    activeRuns: number;
     completedRuns: number;
     failedRuns: number;
     totalDatasets: number;
@@ -106,7 +107,10 @@ export const api = {
     apiFetch<{ deleted: boolean }>(`/api/datasets/${id}`, { method: 'DELETE' }),
 
   getAvailableModels: () =>
-    apiFetch<{ models: ModelSpec[]; hardware: HardwareTelemetry }>('/api/models/available'),
+    apiFetch<{
+      models: ModelSpec[];
+      hardware: HardwareTelemetry;
+    }>('/api/models/available'),
   validateHfModel: (repoId: string) =>
     apiFetch<{
       valid: boolean;
@@ -285,6 +289,7 @@ export const api = {
         created_at: string;
       }>;
       hardware: HardwareTelemetry;
+      gpuWorker?: boolean;
       geminiConfigured: boolean;
     }>('/api/settings'),
   updateWorkspace: (name: string, description: string) =>

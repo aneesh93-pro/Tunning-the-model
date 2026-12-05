@@ -26,6 +26,7 @@ import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { mapExperimentStatusToOrbState } from '@/utils/aiOrbState';
 import { api } from '../lib/api';
+import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes, formatDuration } from '../lib/utils';
 import {
   buildTrainingMetricsCsv,
@@ -52,6 +53,7 @@ export function TrainingMonitorView({
   onSelectExperiment,
   onNavigate,
 }: TrainingMonitorViewProps) {
+  const isDark = useIsDark();
   const [experiments, setExperiments] = useState<ExperimentRecord[]>([]);
   const [selectedExp, setSelectedExp] = useState<ExperimentRecord | null>(null);
   const [metrics, setMetrics] = useState<TrainingMetricPoint[]>([]);
@@ -520,15 +522,21 @@ export function TrainingMonitorView({
                         if (!active || !payload?.length) return null;
                         const pt = payload[0].payload as TrainingMetricPoint;
                         return (
-                          <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md space-y-0.5">
-                            <div className="font-semibold text-slate-200">
+                          <div
+                            className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md space-y-0.5 ${
+                              isDark
+                                ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                                : 'border-slate-200 bg-white/95 text-slate-900'
+                            }`}
+                          >
+                            <div className="font-semibold">
                               Step {pt.step} · Epoch {pt.epoch}
                             </div>
-                            <div className="font-mono text-blue-300">
+                            <div className="font-mono text-blue-600 dark:text-blue-300">
                               Train Loss: {pt.trainLoss.toFixed(4)}
                             </div>
                             {pt.valLoss !== null && (
-                              <div className="font-mono text-emerald-400">
+                              <div className="font-mono text-emerald-600 dark:text-emerald-400">
                                 Val Loss: {pt.valLoss.toFixed(4)}
                               </div>
                             )}
@@ -603,14 +611,20 @@ export function TrainingMonitorView({
                         if (!active || !payload?.length) return null;
                         const pt = payload[0].payload as TrainingMetricPoint;
                         return (
-                          <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md space-y-0.5">
-                            <div className="font-semibold text-slate-200">
+                          <div
+                            className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md space-y-0.5 ${
+                              isDark
+                                ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                                : 'border-slate-200 bg-white/95 text-slate-900'
+                            }`}
+                          >
+                            <div className="font-semibold">
                               Step {pt.step} · {pt.tokensPerSec} tok/s
                             </div>
-                            <div className="font-mono text-sky-300">
+                            <div className="font-mono text-sky-600 dark:text-sky-300">
                               Learning Rate: {pt.learningRate.toExponential(2)}
                             </div>
-                            <div className="font-mono text-purple-300">
+                            <div className="font-mono text-purple-600 dark:text-purple-300">
                               Process RSS: {pt.memoryMb} MB
                             </div>
                           </div>

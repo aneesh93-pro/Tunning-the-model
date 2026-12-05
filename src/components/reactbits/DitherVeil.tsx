@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Mesh, Program, Renderer, RenderTarget, Texture, Triangle } from 'ogl';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 
 export type DitherPattern = 'bayer' | 'noise' | 'atkinson' | 'floyd' | 'lines';
 export type DitherPalette = 'duotone' | 'rgb';
@@ -449,17 +450,38 @@ export function DitherVeil({
     wakeRef.current();
   });
 
+  const [webglUnavailable, setWebglUnavailable] = useState(
+    () => !detectWebGLSupport().supported
+  );
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
 
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const renderer = new Renderer({
-      dpr: Math.min(window.devicePixelRatio || 1, 2),
-      alpha: false,
-      antialias: false,
-    });
+    if (!detectWebGLSupport().supported) {
+      setWebglUnavailable(true);
+      return undefined;
+    }
+
+    const isSoftware = detectWebGLSupport().isSoftwareRenderer;
+    const reducedMotion =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isSoftware;
+    let renderer: Renderer;
+    try {
+      renderer = new Renderer({
+        dpr: isSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+        alpha: false,
+        antialias: false,
+      });
+    } catch {
+      setWebglUnavailable(true);
+      return undefined;
+    }
     const gl = renderer.gl;
+    if (!gl) {
+      setWebglUnavailable(true);
+      return undefined;
+    }
     const canvas = gl.canvas as HTMLCanvasElement;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
@@ -785,7 +807,11 @@ export function DitherVeil({
       viewUniforms.uContrast.value = s.contrast;
       viewUniforms.uBrightness.value = s.brightness;
       viewUniforms.uReverse.value = s.reverse ? 1 : 0;
-      const intro = image ? Math.min(1, (now - introStart) / INTRO_MS) : 0;
+      const intro = image
+        ? isSoftware
+          ? 1
+          : Math.min(1, (now - introStart) / INTRO_MS)
+        : 0;
       viewUniforms.uIntro.value = 1 - Math.pow(1 - intro, 2);
       renderer.render({ scene: viewMesh });
 
@@ -895,7 +921,21 @@ export function DitherVeil({
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden touch-pan-y ${className}`.trim()}
       style={style}
-    />
+    >
+      {webglUnavailable && (
+        <div
+          className="absolute inset-0 bg-gradient-to-br from-slate-100 via-blue-50 to-indigo-100 dark:from-[#090B10] dark:via-[#111827] dark:to-[#0F172A]"
+          data-testid="dither-veil-fallback"
+        >
+          <img
+            src={src}
+            alt="Neural tensor matrix"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover opacity-80"
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

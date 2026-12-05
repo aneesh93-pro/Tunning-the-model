@@ -31,10 +31,12 @@ const ARCH_STRENGTH: Record<ModelSpec['architecture'], number> = {
   deepseek: 0.90,
   nemotron: 0.89,
   glm: 0.88,
+  gemma: 0.84,
   mistral: 0.85,
   llama: 0.82,
   phi3: 0.78,
-  qwen2: 0.76,
+  qwen2: 0.77,
+  gpt2: 0.67,
 };
 
 const TIER_BONUS: Record<NonNullable<ModelSpec['modelTier']>, number> = {

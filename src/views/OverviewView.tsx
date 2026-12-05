@@ -56,7 +56,7 @@ import { RubberSegment } from '../components/reactbits/RubberSegment';
 import { ShinyText } from '../components/reactbits/ShinyText';
 import { SpotlightCard } from '../components/reactbits/SpotlightCard';
 import { TextLoop } from '../components/reactbits/TextLoop';
-import { TextPressure } from '../components/reactbits/TextPressure';
+import { TechText } from '../components/reactbits/TechText';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import type { OverviewResponse } from '../lib/api';
 import {
@@ -247,25 +247,29 @@ export function OverviewView({
                     shineColor={isDark ? '#BAE6FD' : '#3B82F6'}
                   />
                 </p>
-                <div className="w-full py-1 pr-2">
-                  <TextPressure
-                    text="MiniMind AI"
-                    flex={false}
-                    alpha={false}
-                    stroke={false}
-                    width
-                    weight
-                    italic
-                    radius={0.55}
-                    smoothing={0.45}
-                    idle="wave"
-                    idleSpeed={1}
-                    clickRipple
-                    textColor={isDark ? '#F8FAFC' : '#0F172A'}
-                    pressureColor={isDark ? '#60A5FA' : '#2563EB'}
-                    minFontSize={22}
-                    maxFontSize={50}
-                    className="text-left tracking-[0.06em]"
+                <div className="relative h-[88px] sm:h-[112px] -mx-3 sm:-mx-4">
+                  <TechText
+                    text="MINIMIND AI"
+                    fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
+                    fontWeight={700}
+                    fontSize={68}
+                    letterSpacing={-0.03}
+                    align="left"
+                    color={isDark ? '#60A5FA' : '#1D4ED8'}
+                    gradientColors={
+                      isDark
+                        ? ['#F8FAFC', '#DBEAFE', '#93C5FD', '#60A5FA']
+                        : ['#0F172A', '#1E40AF', '#2563EB', '#3B82F6']
+                    }
+                    accentColor={isDark ? '#60A5FA' : '#2563EB'}
+                    reveal="letter"
+                    dashLength={4}
+                    dashGap={2}
+                    specks={15}
+                    intro="metrics"
+                    introDuration={1.8}
+                    clickKick
+                    guides={false}
                   />
                 </div>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
@@ -296,7 +300,7 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative min-h-[200px] lg:min-h-[240px] border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/[0.08] bg-[#090B10]">
+          <div className="lg:col-span-5 relative min-h-[200px] lg:min-h-[240px] border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-[#090B10]">
             <DitherVeil
               src="/minimind-neural-matrix.png"
               fit="cover"
@@ -955,12 +959,17 @@ export function OverviewView({
         <SpotlightCard className="p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Total Experiments
+              Active &amp; Total Runs
             </span>
-            <FlaskConical className="w-4 h-4 text-slate-400" />
+            <FlaskConical className="w-4 h-4 text-blue-500" />
           </div>
-          <div className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-            <CountUp to={stats?.totalExperiments ?? 0} trigger="load" duration={0.75} separator="," />
+          <div className="mt-3 flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-2xl font-semibold text-slate-900 dark:text-slate-50">
+              <CountUp to={stats?.activeRuns ?? 0} trigger="load" duration={0.6} separator="," />
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              active · <CountUp to={stats?.totalExperiments ?? 0} trigger="load" duration={0.75} separator="," /> total
+            </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             {stats?.completedRuns ?? 0} completed · {stats?.failedRuns ?? 0} failed
@@ -970,16 +979,49 @@ export function OverviewView({
         <SpotlightCard className="p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Registered Adapters
+              Datasets &amp; Models
             </span>
-            <Layers className="w-4 h-4 text-slate-400" />
+            <Layers className="w-4 h-4 text-cyan-500" />
           </div>
-          <div className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-            <CountUp to={stats?.totalRegisteredModels ?? 0} trigger="load" duration={0.75} separator="," />
+          <div className="mt-3 flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-2xl font-semibold text-slate-900 dark:text-slate-50">
+              <CountUp to={stats?.totalDatasets ?? 0} trigger="load" duration={0.75} separator="," />
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              datasets · {stats?.totalRegisteredModels ?? 0} adapters
+            </span>
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            {stats?.totalPretrainedModels ?? 25} base models · {stats?.totalDatasets ?? 0} datasets
+            {stats?.totalPretrainedModels ?? 25} catalog models ready
           </p>
+        </SpotlightCard>
+
+        <SpotlightCard className="p-5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              Latest Performance
+            </span>
+            <Target className="w-4 h-4 text-emerald-500" />
+          </div>
+          {(() => {
+            const latest = stats?.latestPerformance;
+            return (
+              <>
+                <div className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
+                  {latest
+                    ? latest.accuracy !== null
+                      ? `${(latest.accuracy * 100).toFixed(1)}%`
+                      : `PPL ${latest.perplexity}`
+                    : 'No runs yet'}
+                </div>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {latest
+                    ? `${latest.modelName} · PPL ${latest.perplexity}`
+                    : 'Run evaluation after training'}
+                </p>
+              </>
+            );
+          })()}
         </SpotlightCard>
 
         <SpotlightCard className="p-5">
@@ -987,38 +1029,13 @@ export function OverviewView({
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Trainable Parameters
             </span>
-            <Activity className="w-4 h-4 text-slate-400" />
+            <Activity className="w-4 h-4 text-indigo-500" />
           </div>
           <div className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
             <CountUp to={stats?.totalTrainableParams ?? 0} trigger="load" duration={0.85} separator="," />
           </div>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             Avg duration: {formatDuration(stats?.avgDurationMs)}
-          </p>
-        </SpotlightCard>
-
-        <SpotlightCard className="p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Latest Model Performance
-            </span>
-            <Cpu className="w-4 h-4 text-slate-400" />
-          </div>
-          <div className="mt-3 text-2xl font-semibold text-slate-900 dark:text-slate-50 font-mono tabular-nums">
-            {stats?.latestPerformance ? (
-              stats.latestPerformance.accuracy !== null ? (
-                `${(stats.latestPerformance.accuracy * 100).toFixed(1)}%`
-              ) : (
-                `PPL ${stats.latestPerformance.perplexity}`
-              )
-            ) : (
-              'No runs yet'
-            )}
-          </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 truncate">
-            {stats?.latestPerformance
-              ? `${stats.latestPerformance.modelName} · PPL ${stats.latestPerformance.perplexity}`
-              : 'Run evaluation after training'}
           </p>
         </SpotlightCard>
       </div>
@@ -1158,10 +1175,20 @@ export function OverviewView({
                       if (!active || !payload?.length) return null;
                       const row = payload[0].payload as { date: string; completed: number; failed: number };
                       return (
-                        <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md space-y-0.5">
-                          <div className="font-semibold text-slate-200">Date: {label}</div>
-                          <div className="font-mono text-blue-300">Completed runs: {row.completed}</div>
-                          <div className="font-mono text-rose-400">Failed runs: {row.failed}</div>
+                        <div
+                          className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md space-y-0.5 ${
+                            isDark
+                              ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                              : 'border-slate-200 bg-white/95 text-slate-900'
+                          }`}
+                        >
+                          <div className="font-semibold">Date: {label}</div>
+                          <div className="font-mono text-blue-600 dark:text-blue-300">
+                            Completed runs: {row.completed}
+                          </div>
+                          <div className="font-mono text-rose-600 dark:text-rose-400">
+                            Failed runs: {row.failed}
+                          </div>
                         </div>
                       );
                     }}
@@ -1240,10 +1267,16 @@ export function OverviewView({
                       if (!active || !payload?.length) return null;
                       const row = payload[0].payload as { name: string; score: number; perplexity: number };
                       return (
-                        <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md space-y-0.5">
-                          <div className="font-semibold text-cyan-300">{row.name}</div>
-                          <div className="font-mono text-slate-100">Accuracy / F1 Score: {row.score}%</div>
-                          <div className="font-mono text-[11px] text-slate-300">
+                        <div
+                          className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md space-y-0.5 ${
+                            isDark
+                              ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                              : 'border-slate-200 bg-white/95 text-slate-900'
+                          }`}
+                        >
+                          <div className="font-semibold text-blue-600 dark:text-cyan-300">{row.name}</div>
+                          <div className="font-mono">Accuracy / F1 Score: {row.score}%</div>
+                          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-300">
                             Perplexity: {row.perplexity} (lower = more confident)
                           </div>
                         </div>
@@ -1351,47 +1384,70 @@ export function OverviewView({
           <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Hardware Monitoring
+                Host Hardware Telemetry
               </h2>
               <HardDrive className="w-4 h-4 text-slate-400" />
             </div>
-            <dl className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">CUDA GPU</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {hw?.gpuAvailable ? hw.gpuName : 'Unavailable'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">GPU Utilization / Temp</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {hw?.gpuAvailable
-                    ? `${hw.gpuUtilizationPct}% · ${hw.gpuTemperatureC}°C`
-                    : 'Unavailable'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">Host CPU Cores</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {hw ? `${hw.cpuCores} vCPU` : '—'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">System RAM Free</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {hw ? `${hw.freeMemoryGb} / ${hw.totalMemoryGb} GB` : '—'}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">Trainer Process RSS</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {hw ? `${hw.processMemoryMb} MB` : '—'}
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              {hw?.note}
-            </p>
+            {(() => {
+              const ramUsedGb = hw ? Math.max(0, Number((hw.totalMemoryGb - hw.freeMemoryGb).toFixed(2))) : 0;
+              const ramPct = hw && hw.totalMemoryGb > 0 ? Math.min(100, Math.round((ramUsedGb / hw.totalMemoryGb) * 100)) : 0;
+              const gpuPct = hw?.gpuAvailable && hw.gpuUtilizationPct !== null ? Math.min(100, Math.round(hw.gpuUtilizationPct)) : 0;
+              const vramPct =
+                hw?.gpuAvailable && hw.gpuMemoryTotalGb && hw.gpuMemoryUsedGb !== null
+                  ? Math.min(100, Math.round((hw.gpuMemoryUsedGb / hw.gpuMemoryTotalGb) * 100))
+                  : 0;
+              return (
+                <>
+                  <dl className="space-y-2.5 text-xs">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <dt className="text-slate-500 dark:text-slate-400">System RAM Usage</dt>
+                        <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                          {hw ? `${ramUsedGb} / ${hw.totalMemoryGb} GB (${ramPct}%)` : '—'}
+                        </dd>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/[0.08] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-blue-600 transition-all"
+                          style={{ width: `${ramPct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <dt className="text-slate-500 dark:text-slate-400">CUDA GPU / VRAM</dt>
+                        <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                          {hw?.gpuAvailable
+                            ? `${gpuPct}% · ${hw.gpuMemoryUsedGb ?? 0}/${hw.gpuMemoryTotalGb ?? 0} GB`
+                            : 'CPU Mode'}
+                        </dd>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/[0.08] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-cyan-500 transition-all"
+                          style={{ width: `${hw?.gpuAvailable ? Math.max(gpuPct, vramPct) : 12}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-slate-500 dark:text-slate-400">Host CPU Cores</dt>
+                      <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        {hw ? `${hw.cpuCores} vCPU` : '—'}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-slate-500 dark:text-slate-400">Trainer Process RSS</dt>
+                      <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        {hw ? `${hw.processMemoryMb} MB` : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.06] text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                    {hw?.note}
+                  </p>
+                </>
+              );
+            })()}
           </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-5">

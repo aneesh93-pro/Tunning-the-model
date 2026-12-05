@@ -70,10 +70,13 @@ export type AiToolCategory =
   | 'Llama'
   | 'Mistral';
 
+export type TrainingMethod = 'full' | 'lora' | 'qlora';
+
 export interface ModelSpec {
   id: string;
   name: string;
   repoId: string;
+  family?: string;
   provider?: string;
   aiTool?: AiToolCategory;
   modelTier?: 'Edge SLM' | 'Frontier API' | 'Reasoning' | 'Open Weights';
@@ -82,6 +85,8 @@ export interface ModelSpec {
     | 'qwen2'
     | 'llama'
     | 'phi3'
+    | 'gemma'
+    | 'gpt2'
     | 'gpt4'
     | 'claude3'
     | 'gemini'
@@ -104,9 +109,11 @@ export interface ModelSpec {
     | 'Google (Gemini)'
     | 'DeepSeek'
     | 'Meta Open Weights'
-    | 'Mistral AI';
+    | 'Mistral AI'
+    | 'Google Gemma'
+    | 'Microsoft Phi';
   description: string;
-  supportedMethods: ('lora' | 'qlora' | 'full')[];
+  supportedMethods: TrainingMethod[];
   targetModules: string[];
   hiddenSize: number;
   numLayers: number;
@@ -127,8 +134,6 @@ export interface ComparisonModelMeta {
   contextLength: number;
   parameterCountLabel: string;
 }
-
-export type TrainingMethod = 'lora' | 'qlora' | 'full';
 
 export interface TrainingConfig {
   experimentName: string;

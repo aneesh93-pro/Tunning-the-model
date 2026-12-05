@@ -193,6 +193,7 @@ export interface SerializedAdapterModel {
   tokenizer: SerializedTokenizer;
   quantizationRmse: number | null;
   quantizedBaseW0?: QuantizedNF4Tensor;
+  baseW0Trained?: number[];
   loraA: number[];
   loraB: number[];
   headW: number[];
@@ -227,13 +228,13 @@ export class LoRANeuralEngine {
   public readonly labelToIdx: Map<string, number>;
   public readonly labelResponses: Record<string, string>;
 
-  // Frozen pretrained base projections (vocab embeddings + W0 hidden projection)
+  // Pretrained / fine-tuned base projections (vocab embeddings + W0 hidden projection)
   private baseEmb: Float32Array;
   private baseW0: Float32Array;
   private quantizedW0: QuantizedNF4Tensor | null = null;
   public readonly quantizationRmse: number | null;
 
-  // Trainable LoRA weights & output head
+  // Trainable adapter weights & output head
   public loraA: Float32Array; // rank x dim
   public loraB: Float32Array; // dim x rank
   public headW: Float32Array; // numLabels x dim
@@ -244,6 +245,8 @@ export class LoRANeuralEngine {
   private vA: Float32Array;
   private mB: Float32Array;
   private vB: Float32Array;
+  private mW0: Float32Array;
+  private vW0: Float32Array;
   private mHeadW: Float32Array;
   private vHeadW: Float32Array;
   private mHeadB: Float32Array;
@@ -302,7 +305,10 @@ export class LoRANeuralEngine {
     }
 
     if (params.existingWeights) {
-      if (params.existingWeights.quantizedBaseW0) {
+      if (params.existingWeights.baseW0Trained && params.existingWeights.baseW0Trained.length === d * d) {
+        this.baseW0 = Float32Array.from(params.existingWeights.baseW0Trained);
+        this.quantizationRmse = null;
+      } else if (params.existingWeights.quantizedBaseW0) {
         this.quantizedW0 = params.existingWeights.quantizedBaseW0;
         this.baseW0 = dequantizeNF4(this.quantizedW0);
         this.quantizationRmse = this.quantizedW0.rmse;
@@ -344,6 +350,8 @@ export class LoRANeuralEngine {
     this.vA = new Float32Array(this.loraA.length);
     this.mB = new Float32Array(this.loraB.length);
     this.vB = new Float32Array(this.loraB.length);
+    this.mW0 = new Float32Array(this.baseW0.length);
+    this.vW0 = new Float32Array(this.baseW0.length);
     this.mHeadW = new Float32Array(this.headW.length);
     this.vHeadW = new Float32Array(this.headW.length);
     this.mHeadB = new Float32Array(this.headB.length);
@@ -351,6 +359,9 @@ export class LoRANeuralEngine {
   }
 
   public getTrainableParamCount(): number {
+    if (this.method === 'full') {
+      return this.baseW0.length + this.headW.length + this.headB.length;
+    }
     return (
       this.loraA.length +
       this.loraB.length +
@@ -360,6 +371,9 @@ export class LoRANeuralEngine {
   }
 
   public getTotalParamCount(): number {
+    if (this.method === 'full') {
+      return this.baseEmb.length + this.baseW0.length + this.headW.length + this.headB.length;
+    }
     return this.baseEmb.length + this.baseW0.length + this.getTrainableParamCount();
   }
 
@@ -411,20 +425,19 @@ export class LoRANeuralEngine {
     const k = this.labels.length;
 
     const h = new Float32Array(d);
-    // Frozen base projection: W0 @ x
     for (let i = 0; i < d; i++) {
       let sum = 0;
       const rowOff = i * d;
       for (let j = 0; j < d; j++) {
         sum += this.baseW0[rowOff + j] * x[j];
       }
-      h[i] = sum + x[i] * 0.5; // residual connection
+      h[i] = sum + x[i] * 0.5;
     }
 
     const zLora = new Float32Array(r);
     const droppedZ = new Float32Array(r);
 
-    if (options.applyAdapter) {
+    if (options.applyAdapter && (this.method === 'lora' || this.method === 'qlora')) {
       for (let m = 0; m < r; m++) {
         let sum = 0;
         const aOff = m * d;
@@ -432,7 +445,6 @@ export class LoRANeuralEngine {
           sum += this.loraA[aOff + j] * x[j];
         }
         zLora[m] = sum;
-
         if (options.training && this.dropout > 0) {
           const keep = this.rand() >= this.dropout ? 1 / (1 - this.dropout) : 0;
           droppedZ[m] = sum * keep;
@@ -440,7 +452,6 @@ export class LoRANeuralEngine {
           droppedZ[m] = sum;
         }
       }
-
       for (let i = 0; i < d; i++) {
         let delta = 0;
         const bOff = i * r;
@@ -493,6 +504,7 @@ export class LoRANeuralEngine {
 
     const gA = new Float32Array(this.loraA.length);
     const gB = new Float32Array(this.loraB.length);
+    const gW0 = new Float32Array(this.baseW0.length);
     const gHeadW = new Float32Array(this.headW.length);
     const gHeadB = new Float32Array(this.headB.length);
 
@@ -538,24 +550,32 @@ export class LoRANeuralEngine {
         dH[i] = dA_act[i] * geluGrad(h[i]);
       }
 
-      // dL / d_loraB and dL / d_droppedZ
-      const dDroppedZ = new Float32Array(r);
-      for (let i = 0; i < d; i++) {
-        const dhScaled = dH[i] * this.scale;
-        const bOff = i * r;
-        for (let m = 0; m < r; m++) {
-          gB[bOff + m] += dhScaled * droppedZ[m];
-          dDroppedZ[m] += this.loraB[bOff + m] * dhScaled;
+      if (this.method === 'full') {
+        for (let i = 0; i < d; i++) {
+          const dhi = dH[i];
+          const rowOff = i * d;
+          for (let j = 0; j < d; j++) {
+            gW0[rowOff + j] += dhi * x[j];
+          }
         }
-      }
-
-      // dL / d_loraA
-      for (let m = 0; m < r; m++) {
-        const dz = dDroppedZ[m];
-        if (dz === 0) continue;
-        const aOff = m * d;
-        for (let j = 0; j < d; j++) {
-          gA[aOff + j] += dz * x[j];
+      } else {
+        // lora / qlora
+        const dDroppedZ = new Float32Array(r);
+        for (let i = 0; i < d; i++) {
+          const dhScaled = dH[i] * this.scale;
+          const bOff = i * r;
+          for (let m = 0; m < r; m++) {
+            gB[bOff + m] += dhScaled * droppedZ[m];
+            dDroppedZ[m] += this.loraB[bOff + m] * dhScaled;
+          }
+        }
+        for (let m = 0; m < r; m++) {
+          const dz = dDroppedZ[m];
+          if (dz === 0) continue;
+          const aOff = m * d;
+          for (let j = 0; j < d; j++) {
+            gA[aOff + j] += dz * x[j];
+          }
         }
       }
     }
@@ -564,6 +584,7 @@ export class LoRANeuralEngine {
     let sqNorm = 0;
     for (let i = 0; i < gA.length; i++) sqNorm += gA[i] * gA[i];
     for (let i = 0; i < gB.length; i++) sqNorm += gB[i] * gB[i];
+    for (let i = 0; i < gW0.length; i++) sqNorm += gW0[i] * gW0[i];
     for (let i = 0; i < gHeadW.length; i++) sqNorm += gHeadW[i] * gHeadW[i];
     for (let i = 0; i < gHeadB.length; i++) sqNorm += gHeadB[i] * gHeadB[i];
     const gradNorm = Math.sqrt(sqNorm);
@@ -575,8 +596,12 @@ export class LoRANeuralEngine {
           w[i] -= lr * (g[i] * clipScale + decay * w[i]);
         }
       };
-      stepUpdate(this.loraA, gA, weightDecay);
-      stepUpdate(this.loraB, gB, weightDecay);
+      if (this.method === 'full') {
+        stepUpdate(this.baseW0, gW0, weightDecay);
+      } else {
+        stepUpdate(this.loraA, gA, weightDecay);
+        stepUpdate(this.loraB, gB, weightDecay);
+      }
       stepUpdate(this.headW, gHeadW, weightDecay);
       stepUpdate(this.headB, gHeadB, 0);
     } else {
@@ -604,8 +629,12 @@ export class LoRANeuralEngine {
         }
       };
 
-      adamWUpdate(this.loraA, gA, this.mA, this.vA, weightDecay);
-      adamWUpdate(this.loraB, gB, this.mB, this.vB, weightDecay);
+      if (this.method === 'full') {
+        adamWUpdate(this.baseW0, gW0, this.mW0, this.vW0, weightDecay);
+      } else {
+        adamWUpdate(this.loraA, gA, this.mA, this.vA, weightDecay);
+        adamWUpdate(this.loraB, gB, this.mB, this.vB, weightDecay);
+      }
       adamWUpdate(this.headW, gHeadW, this.mHeadW, this.vHeadW, weightDecay);
       adamWUpdate(this.headB, gHeadB, this.mHeadB, this.vHeadB, 0);
     }
@@ -853,6 +882,7 @@ export class LoRANeuralEngine {
       tokenizer: this.tokenizer.toJSON(),
       quantizationRmse: this.quantizationRmse,
       quantizedBaseW0: this.quantizedW0 ?? undefined,
+      baseW0Trained: this.method === 'full' ? Array.from(this.baseW0) : undefined,
       loraA: Array.from(this.loraA),
       loraB: Array.from(this.loraB),
       headW: Array.from(this.headW),

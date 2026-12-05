@@ -4,7 +4,12 @@ import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import JSZip from 'jszip';
 import multer from 'multer';
-import { ARTIFACTS_DIR, DATASETS_DIR, db, logAudit } from './db.ts';
+import {
+  ARTIFACTS_DIR,
+  DATASETS_DIR,
+  db,
+  logAudit,
+} from './db.ts';
 import { ensureDatasetBundlePrepared } from './datasetBundleService.ts';
 import { getGpuWorkerHealth } from './gpuWorkerClient.ts';
 import { getHardwareTelemetry } from './hardware.ts';
@@ -342,15 +347,6 @@ export function createApiRouter() {
   const router = express.Router();
   router.use(rateLimit);
 
-  router.get('/health', async (_req, res) => {
-    const gpuWorker = await getGpuWorkerHealth();
-    res.json({
-      status: 'ok',
-      service: 'api',
-      gpuWorker,
-    });
-  });
-
   router.get('/hardware', (_req, res) => {
     res.json(getHardwareTelemetry());
   });
@@ -358,6 +354,9 @@ export function createApiRouter() {
   // --- OVERVIEW & HARDWARE ---
   router.get('/overview', (_req, res) => {
     const experiments = listExperiments();
+    const activeRuns = experiments.filter(
+      (e) => e.status === 'running' || e.status === 'preparing' || e.status === 'paused'
+    ).length;
     const completed = experiments.filter((e) => e.status === 'completed');
     const failed = experiments.filter((e) => e.status === 'failed');
     const datasetsCount = (db.prepare('SELECT COUNT(*) as c FROM datasets').get() as { c: number }).c;
@@ -365,7 +364,7 @@ export function createApiRouter() {
       .prepare('SELECT * FROM registered_models ORDER BY created_at DESC')
       .all() as Record<string, unknown>[];
     const evalRows = db
-      .prepare('SELECT * FROM evaluation_runs ORDER BY created_at DESC LIMIT 12')
+      .prepare('SELECT * FROM evaluation_runs ORDER BY created_at DESC LIMIT 24')
       .all() as Record<string, unknown>[];
 
     const avgDurationMs =
@@ -376,11 +375,13 @@ export function createApiRouter() {
         : null;
 
     const totalTrainableParams = experiments.reduce((acc, e) => acc + e.trainableParams, 0);
-    const latestEval = evalRows[0] ? mapEvaluationRow(evalRows[0]) : null;
+    const mappedEvals = evalRows.map(mapEvaluationRow);
+    const latestEval = mappedEvals[0] ?? null;
 
     res.json({
       stats: {
         totalExperiments: experiments.length,
+        activeRuns,
         completedRuns: completed.length,
         failedRuns: failed.length,
         totalDatasets: datasetsCount,
@@ -401,7 +402,7 @@ export function createApiRouter() {
       hardware: getHardwareTelemetry(),
       recentExperiments: experiments.slice(0, 6),
       recentModels: registeredRows.slice(0, 5).map(mapRegisteredModelRow),
-      recentEvaluations: evalRows.map(mapEvaluationRow),
+      recentEvaluations: mappedEvals.slice(0, 8),
     });
   });
 
@@ -512,10 +513,9 @@ export function createApiRouter() {
       if (row.processed_path && fs.existsSync(String(row.processed_path))) {
         processedBundle = JSON.parse(fs.readFileSync(String(row.processed_path), 'utf-8'));
       }
-
       res.json({
         dataset,
-        previewRows: rawRows.slice(0, 25),
+        previewRows: rawRows.slice(0, 50),
         processedPreview: processedBundle
           ? {
               cleanedSample: processedBundle.cleanedRows.slice(0, 12),
@@ -586,12 +586,9 @@ export function createApiRouter() {
         !Number.isFinite(trainRatio) ||
         !Number.isFinite(valRatio) ||
         !Number.isFinite(testRatio) ||
-        trainRatio <= 0 ||
-        valRatio < 0 ||
-        testRatio < 0 ||
         Math.abs(trainRatio + valRatio + testRatio - 1) > 0.02
       ) {
-        res.status(400).json({ error: 'Split ratios must be valid percentages (train > 0, val/test >= 0) summing to 1.00.' });
+        res.status(400).json({ error: 'Split ratios must sum to 1.00 (100%).' });
         return;
       }
 
@@ -610,7 +607,7 @@ export function createApiRouter() {
         testRatio,
         deduplicate: req.body?.deduplicate !== false,
         dropMissing: req.body?.dropMissing !== false,
-        seed: Number.isFinite(Number(req.body?.seed)) ? Number(req.body?.seed) : 42,
+        seed: Number.isFinite(Number(req.body?.seed)) ? Number(req.body.seed) : 42,
         columnMapping: resolvedMapping,
       });
 
@@ -775,14 +772,26 @@ export function createApiRouter() {
 
     const catalogMatch = getModelById(repoId);
     try {
+      const hfUrl = new URL(`https://huggingface.co/api/models/${repoId}`);
+      if (hfUrl.hostname !== 'huggingface.co') {
+        res.status(400).json({ error: 'Blocked non-Hugging Face host.' });
+        return;
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3500);
-      const hfRes = await fetch(`https://huggingface.co/api/models/${repoId}`, {
+      const hfRes = await fetch(hfUrl.toString(), {
         signal: controller.signal,
       });
       clearTimeout(timer);
       if (hfRes.ok) {
         const meta = (await hfRes.json()) as Record<string, unknown>;
+        const cfg = meta.config as Record<string, unknown> | undefined;
+        const arch =
+          (cfg && Array.isArray(cfg.architectures) && cfg.architectures[0]
+            ? String(cfg.architectures[0])
+            : undefined) ??
+          catalogMatch?.architecture ??
+          'transformer';
         res.json({
           valid: true,
           reachable: true,
@@ -790,7 +799,7 @@ export function createApiRouter() {
           downloads: meta.downloads ?? null,
           likes: meta.likes ?? null,
           pipelineTag: meta.pipeline_tag ?? 'text-generation',
-          architecture: catalogMatch?.architecture ?? 'transformer',
+          architecture: arch,
           recommendedModules: catalogMatch?.targetModules ?? ['q_proj', 'v_proj'],
         });
         return;
@@ -807,7 +816,7 @@ export function createApiRouter() {
       recommendedModules: catalogMatch?.targetModules ?? ['q_proj', 'v_proj'],
       note: catalogMatch
         ? 'Verified against local MiniMind trusted SLM manifest (Hugging Face external network unreachable in sandbox).'
-        : 'Repository could not be reached from this sandbox.',
+        : 'Repository metadata offline — check repoId spelling or add an active HF_TOKEN.',
     });
   });
 
@@ -923,8 +932,14 @@ export function createApiRouter() {
         return;
       }
       assertSafeId(String(cfg.datasetId));
+      const allowedMethods = new Set(['full', 'lora', 'qlora']);
+      if (!allowedMethods.has(cfg.method)) {
+        res.status(400).json({ error: `Unsupported training method "${String(cfg.method)}".` });
+        return;
+      }
+      const needsLoraR = cfg.method === 'lora' || cfg.method === 'qlora';
       if (
-        (cfg.method !== 'full' && (!Number.isFinite(cfg.loraR) || cfg.loraR < 1)) ||
+        (needsLoraR && (!Number.isFinite(cfg.loraR) || cfg.loraR < 1)) ||
         !Number.isFinite(cfg.epochs) ||
         cfg.epochs < 1 ||
         !Number.isFinite(cfg.batchSize) ||
@@ -1179,7 +1194,12 @@ export function createApiRouter() {
             methodStr === 'qlora'
               ? spec?.estimatedQloraMemoryGb ?? 0.9
               : spec?.estimatedFp16MemoryGb ?? 2.4,
-          precision: methodStr === 'qlora' ? 'NF4 + LoRA' : 'BF16 + LoRA',
+          precision:
+            methodStr === 'qlora'
+              ? 'NF4 + QLoRA'
+              : methodStr === 'full'
+                ? 'BF16 Full'
+                : 'BF16 + LoRA',
           architecture: spec?.architecture ?? 'lora',
           contextLength: spec?.contextLength ?? 32768,
           parameterCountLabel: spec?.parameterCount ?? 'Adapter',

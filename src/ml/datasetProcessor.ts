@@ -80,10 +80,6 @@ function detectCsvDelimiter(text: string): string {
   return ',';
 }
 
-/**
- * RFC-4180 compliant delimited parser handling quoted fields, escaped quotes, newlines inside quotes,
- * variable column widths, and CSV/TSV/semicolon/pipe databases.
- */
 export function parseCSV(content: string, forcedDelimiter?: string): RawRow[] {
   const rows: string[][] = [];
   let currentRow: string[] = [];
@@ -134,7 +130,6 @@ export function parseCSV(content: string, forcedDelimiter?: string): RawRow[] {
 
   if (rows.length === 0) return [];
   if (rows.length === 1) {
-    // Single-line delimited file without separate header row: preserve every cell attribute cleanly
     const cells = rows[0].map((c) => c.trim()).filter(Boolean);
     if (cells.length === 0) return [];
     if (cells.length === 1) return [{ text: cells[0] }];
@@ -208,7 +203,6 @@ function zipColumnarRows(columns: unknown[], rowArrays: unknown[]): RawRow[] {
 function coerceJsonArrayToRows(arr: unknown[], columnHints?: unknown[]): RawRow[] {
   if (arr.length === 0) return [];
 
-  // Array of arrays (e.g., JSON tabular matrix export)
   if (arr.every((item) => Array.isArray(item))) {
     if (columnHints && columnHints.length > 0) {
       return zipColumnarRows(columnHints, arr);
@@ -252,7 +246,6 @@ function tryTransposeColumnOrientObject(record: Record<string, unknown>): RawRow
   });
   if (!allMatch) return null;
 
-  // Distinguish pandas orient='columns' (column -> { rowId: val }) from dict of row objects
   const looksLikeColumnMaps = firstKeys.every((k) => /^\d+$/.test(k));
   if (!looksLikeColumnMaps) return null;
 
@@ -286,7 +279,6 @@ function extractRowsFromParsedJson(parsed: unknown): RawRow[] | null {
           ? record.schema
           : undefined;
 
-  // 1. Check standard wrapper array keys
   for (const key of JSON_WRAPPER_KEYS) {
     const val = record[key];
     if (Array.isArray(val) && val.length > 0) {
@@ -301,7 +293,6 @@ function extractRowsFromParsedJson(parsed: unknown): RawRow[] | null {
     }
   }
 
-  // 2. Search nested wrapper objects up to 2 levels for arrays of records
   for (const val of Object.values(record)) {
     if (Array.isArray(val) && val.length > 0) {
       const coerced = coerceJsonArrayToRows(val, columnHints);
@@ -321,13 +312,11 @@ function extractRowsFromParsedJson(parsed: unknown): RawRow[] | null {
     }
   }
 
-  // 3. Column-oriented database export `{ col1: {"0": ...}, col2: {"0": ...} }`
   const transposed = tryTransposeColumnOrientObject(record);
   if (transposed && transposed.length > 0) {
     return transposed;
   }
 
-  // 4. Dictionary of keyed record objects e.g. { "0": {...}, "1": {...} }
   const values = Object.values(record);
   if (
     values.length >= 2 &&
@@ -336,7 +325,6 @@ function extractRowsFromParsedJson(parsed: unknown): RawRow[] | null {
     return values as RawRow[];
   }
 
-  // 5. Single JSON object record (preserves all attributes)
   if (Object.keys(record).length > 0) {
     return [record];
   }
@@ -348,7 +336,6 @@ function parseLooseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (firstErr) {
-    // Retry after stripping trailing commas before } or ] (common hand-edited JSON databases)
     const relaxed = text.replace(/,\s*([}\]])/g, '$1');
     if (relaxed !== text) {
       return JSON.parse(relaxed);
@@ -400,7 +387,6 @@ export function parseDatasetContent(
       const extracted = extractRowsFromParsedJson(parsed);
       if (extracted && extracted.length > 0) return extracted;
     } catch (jsonErr) {
-      // Fall back to NDJSON/JSONL when multiple JSON lines were saved with a .json extension
       const nonEmptyLines = normalized.split('\n').filter((l) => l.trim().length > 0);
       if (nonEmptyLines.length > 1 && nonEmptyLines.every((l) => l.trim().startsWith('{'))) {
         return parseJsonLinesText(normalized);
@@ -414,7 +400,6 @@ export function parseDatasetContent(
     return parseJsonLinesText(normalized);
   }
 
-  // TXT: also transparently handle JSON or JSONL saved with a .txt extension
   if (normalized.startsWith('{') || normalized.startsWith('[')) {
     try {
       const parsed = parseLooseJson(normalized);
@@ -426,13 +411,12 @@ export function parseDatasetContent(
         try {
           return parseJsonLinesText(normalized);
         } catch {
-          // fall through to plain text blocks
+          // fall through
         }
       }
     }
   }
 
-  // Plain TXT: split by double newlines or non-empty lines into raw text records
   const blocks = normalized.includes('\n\n')
     ? normalized.split(/\n\n+/)
     : normalized.split(/\n/);
@@ -583,9 +567,7 @@ export function validateDatasetRows(
     warnings.push('Dataset has fewer than 6 rows; train/val/test splits will be very small.');
   }
 
-  const colNames = Array.from(
-    new Set(rows.flatMap((row) => Object.keys(row)))
-  );
+  const colNames = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
 
   let missingValuesTotal = 0;
   const columns: DatasetColumnStats[] = colNames.map((name) => {
@@ -627,7 +609,6 @@ export function validateDatasetRows(
     };
   });
 
-  // Duplicate detection by normalized JSON
   const seenHashes = new Set<string>();
   let duplicateCount = 0;
   let totalTokens = 0;
@@ -638,13 +619,11 @@ export function validateDatasetRows(
     const h = stableHash(serialized);
     if (seenHashes.has(h)) duplicateCount++;
     seenHashes.add(h);
-
-    const tok = estimateTokens(serialized);
-    totalTokens += tok;
-    if (tok > maxTokens) maxTokens = tok;
+    const est = estimateTokens(serialized);
+    totalTokens += est;
+    if (est > maxTokens) maxTokens = est;
   }
 
-  // Explicit mapping check only flags when user requested a non-existent attribute
   const colObj = Object.fromEntries(colNames.map((c) => [c, true]));
   if (format === 'instruction') {
     if (columnMapping?.instruction && !resolveKey(colObj, columnMapping.instruction)) {
@@ -765,7 +744,6 @@ export function normalizeRow(
     const input = inKey && inKey !== instKey ? formatAttributeValue(row[inKey]) : '';
     const targetText = outKey ? formatAttributeValue(row[outKey]) : '';
 
-    // Preserve extra non-mapped attributes from database tables if present
     const consumedKeys = new Set([instKey, inKey, outKey].filter(Boolean));
     const extraPairs = Object.entries(row)
       .filter(([k, v]) => !consumedKeys.has(k) && formatAttributeValue(v) !== '')
@@ -788,10 +766,8 @@ export function normalizeRow(
         raw: row,
       };
     }
-    // If row lacked mapped target in sparse instruction file, fall through to multi-attribute fallback below
   }
 
-  // raw_text & arbitrary multi-attribute database rows: preserve EVERY non-empty attribute
   const nonEmptyEntries = Object.entries(row)
     .map(([key, val]) => [key, formatAttributeValue(val)] as const)
     .filter(([, val]) => val !== '');
@@ -813,7 +789,6 @@ export function normalizeRow(
     };
   }
 
-  // Multi-attribute CSV / JSON row: preserve all attributes cleanly across context and target
   const contextEntries = nonEmptyEntries.slice(0, -1);
   const [targetKey, targetVal] = nonEmptyEntries[nonEmptyEntries.length - 1];
   const promptText = contextEntries.map(([k, v]) => `${k}: ${v}`).join(' | ');
@@ -829,9 +804,6 @@ export function normalizeRow(
   };
 }
 
-/**
- * Cleans, deduplicates, stratifies (when discrete labels exist), and splits dataset with zero leakage.
- */
 export function preprocessAndSplitDataset(
   rows: RawRow[],
   options: {
@@ -881,18 +853,6 @@ export function preprocessAndSplitDataset(
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  // Group by target class for stratified splitting if <= 32 classes
-  const labelGroups = new Map<string, NormalizedExample[]>();
-  for (const ex of examples) {
-    const group = labelGroups.get(ex.targetText) ?? [];
-    group.push(ex);
-    labelGroups.set(ex.targetText, group);
-  }
-
-  const train: NormalizedExample[] = [];
-  const validation: NormalizedExample[] = [];
-  const test: NormalizedExample[] = [];
-
   const shuffle = <T,>(arr: T[]): T[] => {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -902,14 +862,30 @@ export function preprocessAndSplitDataset(
     return copy;
   };
 
-  if (examples.length >= 3 && labelGroups.size > 1 && labelGroups.size <= 32 && examples.length >= labelGroups.size * 3) {
+  const train: NormalizedExample[] = [];
+  const validation: NormalizedExample[] = [];
+  const test: NormalizedExample[] = [];
+
+  // Attempt stratified split if target labels are discrete and few
+  const labelGroups = new Map<string, NormalizedExample[]>();
+  for (const ex of examples) {
+    const group = labelGroups.get(ex.targetText) ?? [];
+    group.push(ex);
+    labelGroups.set(ex.targetText, group);
+  }
+  const canStratify =
+    examples.length >= 6 &&
+    labelGroups.size > 1 &&
+    labelGroups.size <= 32 &&
+    examples.length >= labelGroups.size * 2;
+
+  if (canStratify) {
     for (const group of labelGroups.values()) {
       const shuffled = shuffle(group);
       const gn = shuffled.length;
-      const nVal = gn >= 3 && valRatio > 0 ? Math.max(1, Math.round(gn * valRatio)) : 0;
-      const nTest = gn >= 3 && testRatio > 0 ? Math.max(1, Math.round(gn * testRatio)) : 0;
+      const nVal = gn >= 3 ? Math.max(1, Math.round(gn * valRatio)) : 0;
+      const nTest = gn >= 2 ? Math.max(1, Math.round(gn * testRatio)) : 0;
       const nTrain = Math.max(1, gn - nVal - nTest);
-
       train.push(...shuffled.slice(0, nTrain));
       validation.push(...shuffled.slice(nTrain, nTrain + nVal));
       test.push(...shuffled.slice(nTrain + nVal));
@@ -918,11 +894,11 @@ export function preprocessAndSplitDataset(
     const shuffled = shuffle(examples);
     const n = shuffled.length;
     if (n >= 3) {
-      let nVal = valRatio > 0 ? Math.max(1, Math.round(n * valRatio)) : 0;
-      let nTest = testRatio > 0 ? Math.max(1, Math.round(n * testRatio)) : 0;
+      let nVal = Math.max(1, Math.round(n * valRatio));
+      let nTest = Math.max(1, Math.round(n * testRatio));
       if (nVal + nTest >= n) {
-        nVal = valRatio > 0 ? 1 : 0;
-        nTest = testRatio > 0 ? 1 : 0;
+        nVal = 1;
+        nTest = 1;
       }
       const nTrain = Math.max(1, n - nVal - nTest);
       train.push(...shuffled.slice(0, nTrain));
@@ -934,14 +910,13 @@ export function preprocessAndSplitDataset(
       test.push(shuffled[1]);
     } else if (n === 1) {
       train.push(shuffled[0]);
-      validation.push(shuffled[0]);
       test.push(shuffled[0]);
     }
   }
 
-  // Guarantee non-empty validation/test when >= 3 examples exist
+  // Guarantee non-empty validation & test when dataset has >= 3 rows without copying items
   if (examples.length >= 3) {
-    if (validation.length === 0 && train.length > 1) {
+    if (validation.length === 0 && train.length > 2) {
       validation.push(train.pop()!);
     }
     if (test.length === 0 && train.length > 1) {
@@ -949,32 +924,37 @@ export function preprocessAndSplitDataset(
     }
   }
 
-  // Strict leakage verification across splits
-  const trainHashes = new Set(train.map((e) => e.hash));
-  const valHashes = new Set(validation.map((e) => e.hash));
   let overlapCount = 0;
-  for (const ex of validation) {
-    if (trainHashes.has(ex.hash)) overlapCount++;
-  }
-  for (const ex of test) {
-    if (trainHashes.has(ex.hash) || valHashes.has(ex.hash)) overlapCount++;
+  if (examples.length >= 3) {
+    const trainHashes = new Set(train.map((e) => e.hash));
+    const valHashes = new Set(validation.map((e) => e.hash));
+    for (const ex of validation) {
+      if (trainHashes.has(ex.hash)) overlapCount++;
+    }
+    for (const ex of test) {
+      if (trainHashes.has(ex.hash) || valHashes.has(ex.hash)) overlapCount++;
+    }
   }
 
   const report = validateDatasetRows(cleanedRows, options.columnMapping);
   report.overlapCount = overlapCount;
   report.leakageDetected = overlapCount > 0;
 
+  const finalTrain = shuffle(train);
+  const finalVal = shuffle(validation);
+  const finalTest = shuffle(test);
+
   return {
     format,
     cleanedRows,
     examples,
-    train: shuffle(train),
-    validation: shuffle(validation),
-    test: shuffle(test),
+    train: finalTrain,
+    validation: finalVal,
+    test: finalTest,
     splits: {
-      trainCount: train.length,
-      valCount: validation.length,
-      testCount: test.length,
+      trainCount: finalTrain.length,
+      valCount: finalVal.length,
+      testCount: finalTest.length,
       trainRatio,
       valRatio,
       testRatio,

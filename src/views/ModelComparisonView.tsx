@@ -16,20 +16,26 @@ import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { mapJobRunnerToOrbState } from '@/utils/aiOrbState';
 import { pickPreferredDatasetId } from '../utils/datasetSelection';
 import { api } from '../lib/api';
+import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes, formatDuration, formatNumber } from '../lib/utils';
 import type { ComparisonModelMeta, DatasetRecord, EvaluationRunRecord } from '../shared/types';
 
 const MODEL_GROUPS = [
   'Trained Adapter',
-  'NVIDIA NIM',
-  'Z.ai',
+  'SmolLM',
+  'Qwen',
+  'Phi',
+  'Gemma',
+  'Llama',
+  'Mistral',
+  'GPT-2',
   'ChatGPT',
   'Claude',
   'Gemini',
   'DeepSeek',
+  'NVIDIA NIM',
+  'Z.ai',
   'Open SLM',
-  'Llama',
-  'Mistral',
 ];
 
 function formatDeltaPts(a: number, b: number, higherIsBetter = true): { text: string; tone: string } {
@@ -51,6 +57,7 @@ export function ModelComparisonView({
   initialDatasetId,
   onSelectDataset,
 }: ModelComparisonViewProps) {
+  const isDark = useIsDark();
   const [models, setModels] = useState<Array<{ ref: string; label: string; aiTool?: string }>>([]);
   const [datasets, setDatasets] = useState<DatasetRecord[]>([]);
   const [leftRef, setLeftRef] = useState('');
@@ -131,20 +138,37 @@ export function ModelComparisonView({
     }
   };
 
-  const renderGroupedOptions = () =>
-    MODEL_GROUPS.map((group) => {
-      const items = models.filter((m) => (m.aiTool ?? 'Open SLM') === group);
-      if (items.length === 0) return null;
-      return (
-        <optgroup key={group} label={group}>
-          {items.map((m) => (
-            <option key={m.ref} value={m.ref}>
-              {m.label}
-            </option>
-          ))}
-        </optgroup>
-      );
-    });
+  const renderGroupedOptions = () => {
+    const uncategorized = models.filter(
+      (m) => !MODEL_GROUPS.includes(m.aiTool ?? 'Open SLM')
+    );
+    return (
+      <>
+        {MODEL_GROUPS.map((group) => {
+          const items = models.filter((m) => (m.aiTool ?? 'Open SLM') === group);
+          if (items.length === 0) return null;
+          return (
+            <optgroup key={group} label={group}>
+              {items.map((m) => (
+                <option key={m.ref} value={m.ref}>
+                  {m.label}
+                </option>
+              ))}
+            </optgroup>
+          );
+        })}
+        {uncategorized.length > 0 && (
+          <optgroup label="Other Models">
+            {uncategorized.map((m) => (
+              <option key={m.ref} value={m.ref}>
+                {m.label}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </>
+    );
+  };
 
   const chartData = comparison
     ? [
@@ -361,17 +385,27 @@ export function ModelComparisonView({
                         const row = payload[0].payload as { metric: string; Left: number; Right: number };
                         const delta = row.Right - row.Left;
                         return (
-                          <div className="rounded-lg border border-white/15 bg-[#11141C]/95 px-3 py-2 text-xs text-slate-100 shadow-lg backdrop-blur-md space-y-1">
-                            <div className="font-semibold text-slate-200">{label}</div>
-                            <div className="font-mono text-slate-300">
-                              Model A: <span className="text-slate-100 font-semibold">{row.Left}%</span>
+                          <div
+                            className={`rounded-lg border px-3 py-2 text-xs shadow-lg backdrop-blur-md space-y-1 ${
+                              isDark
+                                ? 'border-white/15 bg-[#11141C]/95 text-slate-100'
+                                : 'border-slate-200 bg-white/95 text-slate-900'
+                            }`}
+                          >
+                            <div className="font-semibold">{label}</div>
+                            <div className="font-mono text-slate-600 dark:text-slate-300">
+                              Model A: <span className="font-semibold text-slate-900 dark:text-slate-100">{row.Left}%</span>
                             </div>
-                            <div className="font-mono text-blue-300">
-                              Model B: <span className="text-blue-200 font-semibold">{row.Right}%</span>
+                            <div className="font-mono text-blue-600 dark:text-blue-300">
+                              Model B: <span className="font-semibold text-blue-700 dark:text-blue-200">{row.Right}%</span>
                             </div>
                             <div
-                              className={`font-mono text-[11px] pt-0.5 border-t border-white/10 ${
-                                delta >= 0 ? 'text-emerald-400' : 'text-amber-400'
+                              className={`font-mono text-[11px] pt-0.5 border-t ${
+                                isDark ? 'border-white/10' : 'border-slate-200'
+                              } ${
+                                delta >= 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
                               }`}
                             >
                               Delta (B - A): {delta > 0 ? '+' : ''}

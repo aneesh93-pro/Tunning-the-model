@@ -1,4 +1,5 @@
-import { useEffect, useRef, type CSSProperties, type HTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { detectWebGLSupport } from '../../utils/webglSupport';
 
 export type GradientASCIIShape = 'horizon' | 'pinch' | 'rise' | 'eclipse';
 export type GradientASCIIClickEffect = 'wave' | 'burst' | 'none';
@@ -539,6 +540,7 @@ export const GradientASCII = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
+  const [fallback, setFallback] = useState<boolean>(() => !detectWebGLSupport().webgl2);
   const palette = (Array.isArray(colors) && colors.length ? colors : DEFAULT_COLORS).slice(
     0,
     MAX_COLORS
@@ -576,6 +578,10 @@ export const GradientASCII = ({
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
+    if (!detectWebGLSupport().webgl2) {
+      setFallback(true);
+      return undefined;
+    }
     const gl = canvas?.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
@@ -583,7 +589,10 @@ export const GradientASCII = ({
       depth: false,
       stencil: false,
     });
-    if (!container || !canvas || !gl) return undefined;
+    if (!container || !canvas || !gl) {
+      setFallback(true);
+      return undefined;
+    }
 
     const parallel = gl.getExtension('KHR_parallel_shader_compile') as {
       COMPLETION_STATUS_KHR: number;
@@ -592,10 +601,14 @@ export const GradientASCII = ({
     const halo = link(gl, HALO);
     const blur = link(gl, BLUR);
     const composite = link(gl, COMPOSITE);
-    if (!field || !halo || !blur || !composite) return undefined;
+    if (!field || !halo || !blur || !composite) {
+      setFallback(true);
+      return undefined;
+    }
     const programs = [field, halo, blur, composite];
     if (!parallel && !programs.every((item) => resolve(gl, item))) {
       programs.forEach((item) => gl.deleteProgram(item.program));
+      setFallback(true);
       return undefined;
     }
     const vao = gl.createVertexArray();
@@ -622,7 +635,9 @@ export const GradientASCII = ({
       return rgb;
     };
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const isSoftware = detectWebGLSupport().isSoftwareRenderer;
+    const reduce =
+      (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) || isSoftware;
     const view = { width: 1, height: 1, ratio: 1 };
     const ramp = new Float32Array(MAX_COLORS * 3);
     const clickData = new Float32Array(MAX_CLICKS * 4);
@@ -789,7 +804,7 @@ export const GradientASCII = ({
       const s = settingsRef.current;
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      view.ratio = isSoftware ? 0.65 : Math.min(s.dpr || window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.round(view.width * view.ratio));
       canvas.height = Math.max(1, Math.round(view.height * view.ratio));
       sizeTarget(
@@ -845,6 +860,7 @@ export const GradientASCII = ({
           return;
         }
         if (!programs.every((item) => resolve(gl, item))) {
+          setFallback(true);
           dispose();
           return;
         }
@@ -865,7 +881,8 @@ export const GradientASCII = ({
       }
       updateInput(dt);
       draw();
-      const busy = !reduce || introClock < 1 || clicks.length > 0 || trail.length > 0;
+      if (isSoftware) introClock = 1;
+      const busy = !reduce || (!isSoftware && (introClock < 1 || clicks.length > 0 || trail.length > 0));
       if (busy) raf = requestAnimationFrame(frame);
       else last = 0;
     };
@@ -975,7 +992,20 @@ export const GradientASCII = ({
       style={style}
       {...rest}
     >
-      <canvas ref={canvasRef} className="gradient-ascii-canvas" aria-hidden="true" />
+      {fallback ? (
+        <div
+          aria-hidden="true"
+          data-testid="gradient-ascii-fallback"
+          className="absolute inset-0"
+          style={{
+            background: lightMode
+              ? `radial-gradient(ellipse 80% 55% at 50% 100%, ${palette[0]}26, ${palette[1] ?? palette[0]}14 48%, transparent 80%)`
+              : `radial-gradient(ellipse 80% 55% at 50% 100%, ${palette[0]}45, ${palette[1] ?? palette[0]}22 52%, transparent 82%)`,
+          }}
+        />
+      ) : (
+        <canvas ref={canvasRef} className="gradient-ascii-canvas" aria-hidden="true" />
+      )}
     </div>
   );
 };
