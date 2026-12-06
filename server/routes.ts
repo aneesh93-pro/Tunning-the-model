@@ -384,6 +384,23 @@ export function createApiRouter() {
     const mappedEvals = evalRows.map(mapEvaluationRow);
     const latestEval = mappedEvals[0] ?? null;
 
+    const activityTimestampRows = db
+      .prepare(
+        `SELECT created_at AS ts FROM experiments
+         UNION ALL
+         SELECT created_at AS ts FROM evaluation_runs
+         UNION ALL
+         SELECT created_at AS ts FROM datasets
+         UNION ALL
+         SELECT created_at AS ts FROM playground_reports
+         UNION ALL
+         SELECT created_at AS ts FROM audit_logs`
+      )
+      .all() as Array<{ ts: string | null }>;
+    const activityTimestamps = activityTimestampRows
+      .map((r) => r.ts)
+      .filter((ts): ts is string => typeof ts === 'string' && ts.length > 0);
+
     res.json({
       stats: {
         totalExperiments: experiments.length,
@@ -409,6 +426,7 @@ export function createApiRouter() {
       recentExperiments: experiments.slice(0, 6),
       recentModels: registeredRows.slice(0, 5).map(mapRegisteredModelRow),
       recentEvaluations: mappedEvals.slice(0, 8),
+      activityTimestamps,
     });
   });
 

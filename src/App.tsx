@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -34,38 +34,17 @@ import {
   readStoredActiveDatasetId,
   writeStoredActiveDatasetId,
 } from './utils/datasetSelection';
+import { DatasetManagerView } from './views/DatasetManagerView';
+import { EvaluationCenterView } from './views/EvaluationCenterView';
+import { ExperimentHistoryView } from './views/ExperimentHistoryView';
+import { FineTuningStudioView } from './views/FineTuningStudioView';
+import { ModelComparisonView } from './views/ModelComparisonView';
+import { ModelHubView } from './views/ModelHubView';
+import { ModelPlaygroundView } from './views/ModelPlaygroundView';
+import { ModelRegistryView } from './views/ModelRegistryView';
 import { OverviewView, type NavSection } from './views/OverviewView';
-
-const DatasetManagerView = lazy(() =>
-  import('./views/DatasetManagerView').then((m) => ({ default: m.DatasetManagerView })),
-);
-const EvaluationCenterView = lazy(() =>
-  import('./views/EvaluationCenterView').then((m) => ({ default: m.EvaluationCenterView })),
-);
-const ExperimentHistoryView = lazy(() =>
-  import('./views/ExperimentHistoryView').then((m) => ({ default: m.ExperimentHistoryView })),
-);
-const FineTuningStudioView = lazy(() =>
-  import('./views/FineTuningStudioView').then((m) => ({ default: m.FineTuningStudioView })),
-);
-const ModelComparisonView = lazy(() =>
-  import('./views/ModelComparisonView').then((m) => ({ default: m.ModelComparisonView })),
-);
-const ModelHubView = lazy(() =>
-  import('./views/ModelHubView').then((m) => ({ default: m.ModelHubView })),
-);
-const ModelPlaygroundView = lazy(() =>
-  import('./views/ModelPlaygroundView').then((m) => ({ default: m.ModelPlaygroundView })),
-);
-const ModelRegistryView = lazy(() =>
-  import('./views/ModelRegistryView').then((m) => ({ default: m.ModelRegistryView })),
-);
-const SettingsView = lazy(() =>
-  import('./views/SettingsView').then((m) => ({ default: m.SettingsView })),
-);
-const TrainingMonitorView = lazy(() =>
-  import('./views/TrainingMonitorView').then((m) => ({ default: m.TrainingMonitorView })),
-);
+import { SettingsView } from './views/SettingsView';
+import { TrainingMonitorView } from './views/TrainingMonitorView';
 
 const NAV_ITEMS: Array<{
   id: NavSection;
@@ -413,7 +392,7 @@ export default function App() {
                             className="w-full text-left py-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                           >
                             <div className="font-medium truncate">{exp.name}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="text-micro font-mono text-slate-500">
                               {exp.status} · {exp.modelName}
                             </div>
                           </button>
@@ -463,13 +442,12 @@ export default function App() {
               </button>
             </div>
           )}
-          <ErrorBoundary resetKey={section} title={`${activeNavLabel} encountered an error`}>
-          <Suspense
-            fallback={
-              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/70 dark:bg-[#11141C]/70 p-8 text-xs font-mono text-slate-500 dark:text-slate-400">
-                Loading workspace module...
-              </div>
-            }
+          <ErrorBoundary
+            resetKey={section}
+            title={`${activeNavLabel} encountered an error`}
+            onReset={() => {
+              void loadWorkspaceData(selectedDatasetId);
+            }}
           >
             {section === 'overview' && (
               <OverviewView
@@ -576,7 +554,6 @@ export default function App() {
                 onWorkspaceUpdated={loadWorkspaceData}
               />
             )}
-          </Suspense>
           </ErrorBoundary>
         </main>
 

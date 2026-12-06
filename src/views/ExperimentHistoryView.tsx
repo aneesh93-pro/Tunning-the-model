@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Database, FlaskConical, History, Search } from 'lucide-react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
 import { formatDuration, formatNumber } from '../lib/utils';
 import type { DatasetRecord, ExperimentRecord } from '../shared/types';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { buildDailyActivitySeries } from '../utils/skylineSeries';
 import type { NavSection } from './OverviewView';
+
+const ContributionSkyline = lazyWithRetry(
+  () => import('@/components/ui/contribution-skyline')
+);
 
 interface ExperimentHistoryViewProps {
   activeDataset?: DatasetRecord | null;
@@ -45,6 +51,11 @@ export function ExperimentHistoryView({
       !onlyActiveDataset || !activeDataset || exp.datasetId === activeDataset.id;
     return matchesQuery && matchesMethod && matchesDataset;
   });
+
+  const dailyExperimentSeries = useMemo(
+    () => buildDailyActivitySeries(experiments.map((exp) => exp.createdAt)),
+    [experiments]
+  );
 
   return (
     <div className="space-y-6">
@@ -104,6 +115,24 @@ export function ExperimentHistoryView({
         </div>
       )}
 
+      <Suspense
+        fallback={
+          <div
+            className="h-[310px] rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-white/60 dark:bg-[#11141C]/60 animate-pulse"
+            aria-hidden="true"
+          />
+        }
+      >
+        <ContributionSkyline
+          title="Training Run Cadence"
+          subtitle="Daily fine-tuning runs logged to the reproducible experiment ledger"
+          data={dailyExperimentSeries}
+          noun={['training run', 'training runs']}
+          animateToSkylineOnView
+          emptyHint="Launch a training run in Fine-Tuning Studio"
+        />
+      </Suspense>
+
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-12 text-center space-y-3">
           <History className="w-8 h-8 text-slate-400 mx-auto" />
@@ -157,11 +186,11 @@ export function ExperimentHistoryView({
                       <div className="font-medium text-slate-900 dark:text-slate-100">
                         {exp.name}
                       </div>
-                      <div className="text-[11px] text-slate-500">{exp.datasetName}</div>
+                      <div className="text-micro text-slate-500">{exp.datasetName}</div>
                     </td>
                     <td className="py-3 px-4 font-mono">
                       <div>{exp.modelName}</div>
-                      <div className="text-[11px] uppercase text-slate-500">
+                      <div className="text-micro uppercase text-slate-500">
                         {exp.method} · r={exp.config.loraR} · seed={exp.config.seed}
                       </div>
                     </td>
@@ -203,7 +232,7 @@ export function ExperimentHistoryView({
               <div className="space-y-3 text-xs">
                 <div>
                   <div className="text-slate-500">Artifact Directory</div>
-                  <div className="font-mono text-[11px] break-all mt-0.5">{selected.artifactDir}</div>
+                  <div className="font-mono text-micro break-all mt-0.5">{selected.artifactDir}</div>
                 </div>
                 <div>
                   <div className="text-slate-500">Trainable Parameters</div>
@@ -219,7 +248,7 @@ export function ExperimentHistoryView({
                     </div>
                   </div>
                 )}
-                <pre className="p-3 rounded-lg bg-slate-100 dark:bg-[#090B10] text-[11px] font-mono overflow-x-auto max-h-64">
+                <pre className="p-3 rounded-lg bg-slate-100 dark:bg-[#090B10] text-micro font-mono overflow-x-auto max-h-64">
                   {JSON.stringify(selected.config, null, 2)}
                 </pre>
               </div>

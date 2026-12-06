@@ -372,12 +372,17 @@ export function ModelPlaygroundView({
       });
 
       if (!response.ok) {
-        let msg = `Inference request failed (${response.status})`;
-        try {
-          const errJson = (await response.json()) as { error?: string };
-          if (errJson?.error) msg = errJson.error;
-        } catch {
-          // ignore non-JSON body
+        let msg = `Inference request failed (HTTP ${response.status})`;
+        const errText = await response.text().catch(() => '');
+        if (errText && !errText.trimStart().startsWith('<')) {
+          try {
+            const errJson = JSON.parse(errText) as { error?: string };
+            if (errJson?.error) msg = errJson.error;
+          } catch {
+            // ignore non-JSON body
+          }
+        } else if (errText.trimStart().startsWith('<')) {
+          msg = `Inference server returned HTML instead of JSON (HTTP ${response.status}). Please retry.`;
         }
         throw new Error(msg);
       }
@@ -705,7 +710,7 @@ export function ModelPlaygroundView({
               Inference &amp; Verification Config
             </h2>
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Active Model / Adapter
               </label>
               <select
@@ -758,7 +763,7 @@ export function ModelPlaygroundView({
                       key={q.ref}
                       type="button"
                       onClick={() => setSelectedRef(q.ref)}
-                      className={`px-2 py-1 text-[10px] font-medium rounded-md border transition-colors ${
+                      className={`px-2 py-1 text-nano font-medium rounded-md border transition-colors ${
                         selectedRef === q.ref
                           ? 'border-blue-500 bg-blue-500/15 text-blue-600 dark:text-blue-400'
                           : 'border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
@@ -772,7 +777,7 @@ export function ModelPlaygroundView({
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <label className="text-micro font-medium text-slate-500 dark:text-slate-400">
                   Allowed Choices (comma-separated)
                 </label>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -781,7 +786,7 @@ export function ModelPlaygroundView({
                       key={p.label}
                       type="button"
                       onClick={() => setCandidateChoicesInput(p.value)}
-                      className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                      className="text-nano font-medium text-blue-600 dark:text-blue-400 hover:underline"
                     >
                       {p.label}
                     </button>
@@ -798,7 +803,7 @@ export function ModelPlaygroundView({
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                 System Prompt
               </label>
               <textarea
@@ -879,7 +884,7 @@ export function ModelPlaygroundView({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Benchmark Dataset
               </label>
               <select
@@ -899,7 +904,7 @@ export function ModelPlaygroundView({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+              <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Suite Scope
               </label>
               <select
@@ -961,7 +966,7 @@ export function ModelPlaygroundView({
                       className="text-left min-w-0 flex-1 hover:text-blue-500"
                     >
                       <div className="font-medium truncate">{c.modelLabel}</div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-micro text-slate-500 truncate">
                         {c.messages[0]?.content || 'Empty thread'}
                       </div>
                     </button>
@@ -1002,7 +1007,7 @@ export function ModelPlaygroundView({
                     {models.find((m) => m.ref === selectedRef)?.label || 'Select model'}
                   </span>
                   {activeDataset && (
-                    <span className="hidden sm:inline-flex items-center gap-1 rounded-md border border-blue-500/25 bg-blue-500/10 px-2 py-0.5 text-[10px] font-mono text-blue-700 dark:text-blue-300 truncate max-w-[220px]">
+                    <span className="hidden sm:inline-flex items-center gap-1 rounded-md border border-blue-500/25 bg-blue-500/10 px-2 py-0.5 text-nano font-mono text-blue-700 dark:text-blue-300 truncate max-w-[220px]">
                       Dataset: {activeDataset.name}
                     </span>
                   )}
@@ -1059,7 +1064,7 @@ export function ModelPlaygroundView({
                       </button>
                     </form>
 
-                    <p className="mt-3 text-[11px] font-medium text-slate-800/85 dark:text-slate-200/85 select-none">
+                    <p className="mt-3 text-micro font-medium text-slate-800/85 dark:text-slate-200/85 select-none">
                       Move through the water, or tap it.
                     </p>
 
@@ -1072,7 +1077,7 @@ export function ModelPlaygroundView({
                             setInput(qp.prompt);
                             setCandidateChoicesInput(qp.choices);
                           }}
-                          className="rounded-full backdrop-blur-md bg-white/60 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 px-3 py-1 text-[11px] font-medium text-slate-800 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-slate-900/80 transition-colors"
+                          className="rounded-full backdrop-blur-md bg-white/60 dark:bg-slate-900/60 border border-white/60 dark:border-white/15 px-3 py-1 text-micro font-medium text-slate-800 dark:text-slate-100 hover:bg-white/80 dark:hover:bg-slate-900/80 transition-colors"
                         >
                           {qp.label}
                         </button>
@@ -1097,7 +1102,7 @@ export function ModelPlaygroundView({
                             {m.role === 'assistant' && m.structured && (
                               <div className="mb-3 grid grid-cols-3 gap-2 rounded-lg border border-slate-200/80 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/90 p-2.5 font-mono tabular-nums">
                                 <div>
-                                  <div className="text-[10px] uppercase text-slate-500">boolean</div>
+                                  <div className="text-nano uppercase text-slate-500">boolean</div>
                                   <div
                                     className={`mt-0.5 text-xs font-semibold ${
                                       m.structured.booleanValue
@@ -1109,13 +1114,13 @@ export function ModelPlaygroundView({
                                   </div>
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="text-[10px] uppercase text-slate-500">choice</div>
+                                  <div className="text-nano uppercase text-slate-500">choice</div>
                                   <div className="mt-0.5 text-xs font-semibold text-blue-600 dark:text-blue-400 truncate">
                                     {m.structured.choice}
                                   </div>
                                 </div>
                                 <div>
-                                  <div className="text-[10px] uppercase text-slate-500">score</div>
+                                  <div className="text-nano uppercase text-slate-500">score</div>
                                   <div className="mt-0.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
                                     {m.structured.score.toFixed(4)}
                                   </div>
@@ -1124,7 +1129,7 @@ export function ModelPlaygroundView({
                             )}
 
                             {m.role === 'assistant' && m.structured?.hallucinationFlag && (
-                              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-red-600 dark:text-red-400">
+                              <div className="mb-2 flex items-center gap-1.5 text-micro font-medium text-red-600 dark:text-red-400">
                                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                                 Potential hallucination flagged outside candidate choices
                               </div>
@@ -1136,7 +1141,7 @@ export function ModelPlaygroundView({
                           </div>
 
                           {m.role === 'assistant' && m.content && (
-                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-3 rounded-full bg-white/70 dark:bg-slate-900/70 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            <div className="mt-1.5 inline-flex flex-wrap items-center gap-3 rounded-full bg-white/70 dark:bg-slate-900/70 backdrop-blur-md px-2.5 py-0.5 text-micro font-mono tabular-nums text-slate-700 dark:text-slate-300">
                               {m.structured && (
                                 <span>
                                   {m.structured.grounded ? 'Grounded' : 'Flagged'} ·{' '}
@@ -1280,7 +1285,7 @@ export function ModelPlaygroundView({
                   {/* Aggregate Report Metrics */}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 font-mono tabular-nums">
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                      <div className="text-[11px] text-slate-500">Verdict</div>
+                      <div className="text-micro text-slate-500">Verdict</div>
                       <div
                         className={`mt-1 text-base font-semibold uppercase ${
                           activeReport.verdict === 'pass'
@@ -1294,22 +1299,22 @@ export function ModelPlaygroundView({
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                      <div className="text-[11px] text-slate-500">Pass Rate</div>
+                      <div className="text-micro text-slate-500">Pass Rate</div>
                       <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                         {(activeReport.passRate * 100).toFixed(1)}%
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-nano text-slate-500">
                         {activeReport.passedCount}/{activeReport.totalCases} cases
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                      <div className="text-[11px] text-slate-500">Mean Score</div>
+                      <div className="text-micro text-slate-500">Mean Score</div>
                       <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                         {activeReport.avgScore.toFixed(4)}
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                      <div className="text-[11px] text-slate-500">Hallucinations</div>
+                      <div className="text-micro text-slate-500">Hallucinations</div>
                       <div
                         className={`mt-1 text-base font-semibold ${
                           activeReport.hallucinationCount === 0
@@ -1319,12 +1324,12 @@ export function ModelPlaygroundView({
                       >
                         {activeReport.hallucinationCount}
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-nano text-slate-500">
                         {(activeReport.hallucinationRate * 100).toFixed(1)}% rate
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                      <div className="text-[11px] text-slate-500">Avg Latency</div>
+                      <div className="text-micro text-slate-500">Avg Latency</div>
                       <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                         {activeReport.avgLatencyMs.toFixed(2)} ms
                       </div>
@@ -1353,7 +1358,7 @@ export function ModelPlaygroundView({
                               <div className="truncate text-slate-800 dark:text-slate-200" title={c.prompt}>
                                 {c.prompt}
                               </div>
-                              <div className="text-[10px] font-mono text-slate-500">
+                              <div className="text-nano font-mono text-slate-500">
                                 {c.category === 'anti_hallucination' ? 'anti-hallucination' : 'dataset-split'}
                               </div>
                             </td>
@@ -1463,25 +1468,25 @@ export function ModelPlaygroundView({
               {/* Aggregate Batch Summary Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono tabular-nums">
                 <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                  <div className="text-[11px] text-slate-500">Models Tested</div>
+                  <div className="text-micro text-slate-500">Models Tested</div>
                   <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                     {batchSummary.totalModels}/{filteredLeaderboardRows.length}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-nano text-slate-500">
                     {batchSummary.passedModels} pass · {batchSummary.reviewModels} review · {batchSummary.failedModels} fail
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                  <div className="text-[11px] text-slate-500">Mean Pass Rate</div>
+                  <div className="text-micro text-slate-500">Mean Pass Rate</div>
                   <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                     {batchSummary.totalModels > 0 ? `${(batchSummary.avgPassRate * 100).toFixed(1)}%` : '—'}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-nano text-slate-500">
                     Mean score {batchSummary.totalModels > 0 ? batchSummary.avgScore.toFixed(4) : '—'}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                  <div className="text-[11px] text-slate-500">Hallucinations Flagged</div>
+                  <div className="text-micro text-slate-500">Hallucinations Flagged</div>
                   <div
                     className={`mt-1 text-base font-semibold ${
                       batchSummary.totalHallucinations === 0
@@ -1491,14 +1496,14 @@ export function ModelPlaygroundView({
                   >
                     {batchSummary.totalHallucinations}
                   </div>
-                  <div className="text-[10px] text-slate-500">Across tested suite</div>
+                  <div className="text-nano text-slate-500">Across tested suite</div>
                 </div>
                 <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] p-3">
-                  <div className="text-[11px] text-slate-500">Mean Latency</div>
+                  <div className="text-micro text-slate-500">Mean Latency</div>
                   <div className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                     {batchSummary.totalModels > 0 ? `${batchSummary.avgLatencyMs.toFixed(2)} ms` : '—'}
                   </div>
-                  <div className="text-[10px] text-slate-500">Per verification case</div>
+                  <div className="text-nano text-slate-500">Per verification case</div>
                 </div>
               </div>
 
@@ -1516,7 +1521,7 @@ export function ModelPlaygroundView({
                       key={group}
                       type="button"
                       onClick={() => setToolFilter(group)}
-                      className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                      className={`px-2.5 py-1 text-micro font-medium rounded-md border transition-colors ${
                         active
                           ? 'border-blue-500 bg-blue-600 text-white'
                           : 'border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
@@ -1565,7 +1570,7 @@ export function ModelPlaygroundView({
                             >
                               {row.modelLabel}
                             </div>
-                            <div className="text-[10px] font-mono text-slate-500 truncate">
+                            <div className="text-nano font-mono text-slate-500 truncate">
                               {row.method}
                             </div>
                           </td>
@@ -1596,7 +1601,7 @@ export function ModelPlaygroundView({
                             {r ? (
                               <span>
                                 {(r.passRate * 100).toFixed(1)}%{' '}
-                                <span className="text-[10px] text-slate-500">
+                                <span className="text-nano text-slate-500">
                                   ({r.passedCount}/{r.totalCases})
                                 </span>
                               </span>
@@ -1640,7 +1645,7 @@ export function ModelPlaygroundView({
                                     setActiveReport(r);
                                     setViewMode('report');
                                   }}
-                                  className="px-2 py-1 text-[11px] font-medium rounded border border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
+                                  className="px-2 py-1 text-micro font-medium rounded border border-blue-500/30 text-blue-600 dark:text-blue-400 hover:bg-blue-500/10"
                                 >
                                   Report
                                 </button>
@@ -1649,7 +1654,7 @@ export function ModelPlaygroundView({
                                   type="button"
                                   disabled={isRowTesting || testingModel}
                                   onClick={() => handleRunModelReport(row.modelRef, false)}
-                                  className="px-2 py-1 text-[11px] font-medium rounded border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                                  className="px-2 py-1 text-micro font-medium rounded border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
                                 >
                                   {testingRef === row.modelRef ? 'Testing...' : 'Test'}
                                 </button>

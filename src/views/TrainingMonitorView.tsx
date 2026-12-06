@@ -739,7 +739,7 @@ export function TrainingMonitorView({
               </div>
               <div
                 ref={logContainerRef}
-                className="p-4 h-64 overflow-y-auto font-mono text-[11px] leading-relaxed space-y-1"
+                className="p-4 h-64 overflow-y-auto font-mono text-micro leading-relaxed space-y-1"
               >
                 {logs.length === 0 ? (
                   <div className="text-slate-500">

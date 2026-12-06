@@ -3,8 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
-import { BlurText } from './reactbits/BlurText';
-import { ShinyText } from './reactbits/ShinyText';
+import { DisplayText } from '@/components/ui/DisplayText';
 
 interface WelcomeIntroProps {
   theme: 'dark' | 'light';
@@ -151,17 +150,10 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
 
             {/* Hero title entrance */}
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-balance">
-              <BlurText
+              <DisplayText
                 text="MiniMind AI"
-                animateBy="letters"
-                effect="zoom"
-                direction="bottom"
-                delay={42}
-                stepDuration={0.34}
-                blur={8}
-                distance={24}
-                trigger="load"
-                color={isDark ? '#F8FAFC' : '#0F172A'}
+                variant="hero-brand"
+                theme={theme}
               />
             </h1>
 
@@ -172,13 +164,10 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
               transition={{ delay: 0.35, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               className="mt-2.5 text-sm sm:text-base font-medium"
             >
-              <ShinyText
+              <DisplayText
                 text="Custom LLM & SLM Fine-Tuning Studio"
-                trigger="loop"
-                speed={2.4}
-                delay={0.2}
-                color={isDark ? '#60A5FA' : '#2563EB'}
-                shineColor={isDark ? '#BAE6FD' : '#60A5FA'}
+                variant="hero-subtitle"
+                theme={theme}
               />
             </motion.p>
 

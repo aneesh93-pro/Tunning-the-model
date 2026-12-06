@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIcons';
+import { DepotOrderButton } from '@/components/ui/depot-order-button';
 import GlassFolder from '@/components/ui/glass-folder-cards';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
@@ -100,13 +101,22 @@ export function DatasetManagerView({
     setError(null);
     try {
       const res = await fetch(url);
+      const contentType = res.headers.get('content-type') ?? '';
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(
-          typeof body?.error === 'string' && body.error
-            ? body.error
-            : `Export failed (HTTP ${res.status}).`
-        );
+        const errText = await res.text();
+        let message = `Export failed (HTTP ${res.status}).`;
+        try {
+          const parsed = JSON.parse(errText) as { error?: string };
+          if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+            message = parsed.error;
+          }
+        } catch {
+          // keep clean HTTP fallback
+        }
+        throw new Error(message);
+      }
+      if (contentType.toLowerCase().includes('text/html')) {
+        throw new Error('Dataset export returned HTML instead of dataset data. Please try again.');
       }
       const blob = await res.blob();
       const disposition = res.headers.get('Content-Disposition') ?? '';
@@ -438,14 +448,14 @@ export function DatasetManagerView({
             return (
               <div key={stage} className="flex items-center gap-2 flex-1">
                 <div
-                  className={`flex items-center gap-2 text-[11px] font-mono font-medium whitespace-nowrap ${
+                  className={`flex items-center gap-2 text-micro font-mono font-medium whitespace-nowrap ${
                     done
                       ? 'text-blue-600 dark:text-blue-400'
                       : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] border ${
+                    className={`w-5 h-5 rounded-md flex items-center justify-center text-nano border ${
                       done
                         ? 'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400'
                         : 'border-slate-200 dark:border-white/[0.08]'
@@ -540,7 +550,7 @@ export function DatasetManagerView({
                           {ds.name}
                         </span>
                         <span
-                          className={`text-[11px] font-mono shrink-0 ${
+                          className={`text-micro font-mono shrink-0 ${
                             ds.status === 'training_ready'
                               ? 'text-emerald-600 dark:text-emerald-400'
                               : 'text-amber-600 dark:text-amber-400'
@@ -681,7 +691,7 @@ export function DatasetManagerView({
                 {availableColumns.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                         Prompt / Instruction Attribute
                       </label>
                       <select
@@ -699,7 +709,7 @@ export function DatasetManagerView({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                         Context / Input Attribute (optional)
                       </label>
                       <select
@@ -717,7 +727,7 @@ export function DatasetManagerView({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                      <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                         Target / Output Attribute
                       </label>
                       <select
@@ -739,7 +749,7 @@ export function DatasetManagerView({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Train Ratio
                     </label>
                     <input
@@ -753,7 +763,7 @@ export function DatasetManagerView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Validation Ratio
                     </label>
                     <input
@@ -767,7 +777,7 @@ export function DatasetManagerView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Test Ratio
                     </label>
                     <input
@@ -781,7 +791,7 @@ export function DatasetManagerView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Split Seed
                     </label>
                     <input
@@ -853,7 +863,7 @@ export function DatasetManagerView({
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1">
+                    <span className="text-micro font-medium text-slate-500 dark:text-slate-400 mr-1">
                       Format:
                     </span>
                     {(['jsonl', 'csv', 'json'] as const).map((fmt) => (
@@ -861,7 +871,7 @@ export function DatasetManagerView({
                         key={fmt}
                         type="button"
                         onClick={() => setExportFormat(fmt)}
-                        className={`px-2.5 py-1 text-[11px] font-mono uppercase rounded-md border transition-colors ${
+                        className={`px-2.5 py-1 text-micro font-mono uppercase rounded-md border transition-colors ${
                           exportFormat === fmt
                             ? 'border-blue-500 bg-blue-600 text-white'
                             : 'border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
@@ -886,7 +896,7 @@ export function DatasetManagerView({
                           <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                             Interactive Dataset Artifact Folder
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <p className="text-micro text-slate-500 dark:text-slate-400">
                             Hover the frosted pocket to peek, click to fan split files out, or click any file to preview rows &amp; download.
                           </p>
                         </div>
@@ -894,7 +904,7 @@ export function DatasetManagerView({
                           <button
                             type="button"
                             onClick={() => setBundleFolderOpen((prev) => !prev)}
-                            className="px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11141C] text-slate-700 dark:text-slate-200 hover:border-blue-500/50 transition-colors"
+                            className="px-2.5 py-1 text-micro font-medium rounded-lg border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#11141C] text-slate-700 dark:text-slate-200 hover:border-blue-500/50 transition-colors"
                           >
                             {bundleFolderOpen ? 'Close Folder' : 'Open Folder'}
                           </button>
@@ -962,7 +972,7 @@ export function DatasetManagerView({
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <span
-                                className="inline-block rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white"
+                                className="inline-block rounded px-1.5 py-0.5 font-mono text-nano font-semibold text-white"
                                 style={{ backgroundColor: activeBundleDoc.accentHex }}
                               >
                                 {activeBundleDoc.badge}
@@ -971,7 +981,7 @@ export function DatasetManagerView({
                                 {activeBundleDoc.fileName}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            <p className="text-micro text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                               {activeBundleDoc.description}
                             </p>
                           </div>
@@ -980,14 +990,14 @@ export function DatasetManagerView({
                               <button
                                 type="button"
                                 onClick={() => setPreviewTab(activeBundleDoc.previewTab!)}
-                                className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                                className="px-2.5 py-1 text-micro font-medium rounded-md border border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]"
                               >
                                 Preview Rows
                               </button>
                             )}
                             <a
                               href={activeBundleDoc.exportUrl}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md bg-blue-600 text-white hover:bg-blue-500"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-micro font-medium rounded-md bg-blue-600 text-white hover:bg-blue-500"
                             >
                               <Download className="w-3 h-3" />
                               Download
@@ -1101,13 +1111,24 @@ export function DatasetManagerView({
                         <Download className="w-3.5 h-3.5" />
                         Test Split ({selected.splits.testCount})
                       </a>
-                      <a
-                        href={`/api/datasets/${selected.id}/export?split=all&format=zip`}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-white/90 bg-slate-900 text-white hover:bg-slate-800 dark:bg-white/[0.88] dark:hover:bg-white dark:text-slate-950 backdrop-blur-xl transition-all ml-auto"
-                      >
-                        <Archive className="w-3.5 h-3.5" />
-                        Download Complete Bundle (.zip)
-                      </a>
+                      <DepotOrderButton
+                        key={selected.id}
+                        size="sm"
+                        theme={isDark ? 'dark' : 'light'}
+                        brandMark="MINIMIND"
+                        icon={<Archive className="w-3.5 h-3.5" />}
+                        label="Export Complete Bundle (.zip)"
+                        doneLabel="Bundle Packaged"
+                        runningMessage={`Packaging ${selected.name} dataset bundle…`}
+                        doneMessage={`${selected.name} ZIP bundle packaged and download started.`}
+                        onOrder={() =>
+                          void triggerDownload(
+                            `/api/datasets/${selected.id}/export?split=all&format=zip`,
+                            `${selected.name}_bundle.zip`
+                          )
+                        }
+                        className="sm:ml-auto"
+                      />
                     </div>
                   </>
                 ) : (
@@ -1158,7 +1179,7 @@ export function DatasetManagerView({
                           <button
                             type="button"
                             onClick={() => setPreviewMode('table')}
-                            className={`px-2 py-0.5 text-[10px] font-mono rounded transition-colors ${
+                            className={`px-2 py-0.5 text-nano font-mono rounded transition-colors ${
                               previewMode === 'table'
                                 ? 'bg-blue-600 text-white'
                                 : 'text-slate-600 dark:text-slate-400'
@@ -1169,7 +1190,7 @@ export function DatasetManagerView({
                           <button
                             type="button"
                             onClick={() => setPreviewMode('json')}
-                            className={`px-2 py-0.5 text-[10px] font-mono rounded transition-colors ${
+                            className={`px-2 py-0.5 text-nano font-mono rounded transition-colors ${
                               previewMode === 'json'
                                 ? 'bg-blue-600 text-white'
                                 : 'text-slate-600 dark:text-slate-400'
@@ -1193,7 +1214,7 @@ export function DatasetManagerView({
                               key={t.id}
                               type="button"
                               onClick={() => setPreviewTab(t.id)}
-                              className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                              className={`px-2.5 py-1 text-micro font-medium rounded-md transition-colors ${
                                 previewTab === t.id
                                   ? 'bg-blue-600 text-white'
                                   : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.05]'
@@ -1326,7 +1347,7 @@ export function DatasetManagerView({
                 onChange={(e) => setPasteContent(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10] font-mono"
               />
-              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-micro text-slate-500 dark:text-slate-400">
                 Supports JSON arrays, wrapped JSON objects (<code className="font-mono">data</code>, <code className="font-mono">records</code>, <code className="font-mono">rows</code>, <code className="font-mono">items</code>, <code className="font-mono">examples</code>, <code className="font-mono">conversations</code>), single JSON objects, JSONL/NDJSON, CSV/TSV, and TXT.
               </p>
             </div>

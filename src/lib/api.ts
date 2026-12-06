@@ -1,3 +1,9 @@
+import {
+  ApiError,
+  getRetryDelayMs,
+  parseApiJsonResponse,
+  shouldRetryApiRequest,
+} from './apiResponse';
 import type {
   ComparisonModelMeta,
   DatasetRecord,
@@ -13,19 +19,43 @@ import type {
   TrainingMetricPoint,
 } from '../shared/types';
 
+const MAX_GET_RETRIES = 2;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+  const method = init?.method ?? 'GET';
+
+  for (let attempt = 0; attempt <= MAX_GET_RETRIES; attempt++) {
     try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // ignore json parse failure
+      const res = await fetch(url, init);
+      const text = await res.text();
+      return parseApiJsonResponse<T>(
+        text,
+        res.status,
+        res.ok,
+        res.headers.get('content-type')
+      );
+    } catch (err) {
+      if (init?.signal?.aborted) {
+        throw err;
+      }
+      const isApiErr = err instanceof ApiError;
+      const canRetry = shouldRetryApiRequest(method, attempt, MAX_GET_RETRIES, {
+        status: isApiErr ? err.status : undefined,
+        isHtml: isApiErr ? err.isHtml : false,
+        isNetworkError: !isApiErr,
+      });
+      if (!canRetry) {
+        throw err;
+      }
+      await sleep(getRetryDelayMs(attempt));
     }
-    throw new Error(msg);
   }
-  return res.json() as Promise<T>;
+
+  throw new Error('Request failed after retries.');
 }
 
 export interface OverviewResponse {
@@ -51,6 +81,7 @@ export interface OverviewResponse {
   recentExperiments: ExperimentRecord[];
   recentModels: RegisteredModelRecord[];
   recentEvaluations: EvaluationRunRecord[];
+  activityTimestamps?: string[];
 }
 
 export const api = {

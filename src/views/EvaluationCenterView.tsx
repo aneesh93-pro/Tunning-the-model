@@ -382,7 +382,7 @@ export function EvaluationCenterView({
                 type="button"
                 disabled={importingFile || running}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+                className="inline-flex items-center gap-1 text-micro font-medium text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
               >
                 <Upload className="w-3 h-3" />
                 {importingFile ? 'Importing...' : 'Import from Device'}
@@ -440,12 +440,12 @@ export function EvaluationCenterView({
         </div>
 
         {selectedDataset && (
-          <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+          <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.06] flex flex-wrap items-center gap-x-3 gap-y-1.5 text-micro text-slate-600 dark:text-slate-300">
             <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
               <Database className="w-3.5 h-3.5 text-blue-500" />
               {selectedDataset.name}
             </span>
-            <span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/[0.1] bg-slate-100/80 dark:bg-white/[0.04] font-mono uppercase text-[10px]">
+            <span className="px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/[0.1] bg-slate-100/80 dark:bg-white/[0.04] font-mono uppercase text-nano">
               {selectedDataset.fileType} · {selectedDataset.format}
             </span>
             <span className="font-mono text-slate-500 dark:text-slate-400">
@@ -513,7 +513,7 @@ export function EvaluationCenterView({
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 Evaluation Runs ({visibleEvaluations.length})
               </div>
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-[#090B10] p-1 text-[11px] font-medium">
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 dark:bg-[#090B10] p-1 text-micro font-medium">
                 <button
                   type="button"
                   onClick={() => setHistoryScope('dataset')}
@@ -573,7 +573,7 @@ export function EvaluationCenterView({
                       <div className="font-medium text-slate-900 dark:text-slate-100 truncate">
                         {ev.modelName}
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <div className="text-micro text-slate-500 dark:text-slate-400 truncate mt-0.5">
                         {ev.datasetName}
                       </div>
                       <div className="text-slate-500 font-mono tabular-nums mt-0.5">
@@ -737,7 +737,7 @@ export function EvaluationCenterView({
                       Higher bars indicate stronger held-out test quality; the dashed green line marks the 75% benchmark target.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
                     {activeEval.modelName} · {activeEval.datasetName} · {activeEval.testSampleCount} test rows
                   </span>
                 </div>
@@ -777,7 +777,7 @@ export function EvaluationCenterView({
                             <div className="font-semibold text-blue-600 dark:text-blue-300">
                               {row.metric}: {row.value}%
                             </div>
-                            <div className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300 max-w-xs">
+                            <div className="mt-0.5 text-micro text-slate-600 dark:text-slate-300 max-w-xs">
                               {row.detail}
                             </div>
                           </div>
@@ -844,7 +844,7 @@ export function EvaluationCenterView({
                     </div>
                   </div>
                   <span
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-mono font-semibold uppercase ${
+                    className={`px-2.5 py-1 rounded-md text-micro font-mono font-semibold uppercase ${
                       diagnosis.overallHealth === 'critical'
                         ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30'
                         : diagnosis.overallHealth === 'warning'
@@ -864,7 +864,7 @@ export function EvaluationCenterView({
                     {diagnosis.topConfusions.map((pair, idx) => (
                       <span
                         key={idx}
-                        className="px-2 py-1 rounded-md border border-red-500/25 bg-red-500/10 font-mono text-[11px] text-red-600 dark:text-red-300"
+                        className="px-2 py-1 rounded-md border border-red-500/25 bg-red-500/10 font-mono text-micro text-red-600 dark:text-red-300"
                       >
                         {pair.actual} → {pair.predicted} ({pair.count}×)
                       </span>
@@ -889,7 +889,7 @@ export function EvaluationCenterView({
                           <Wrench className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                           <span>{diag.title}</span>
                         </div>
-                        <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400">
+                        <span className="text-nano font-mono uppercase text-slate-500 dark:text-slate-400">
                           {diag.severity}
                         </span>
                       </div>
@@ -936,7 +936,7 @@ export function EvaluationCenterView({
                               {s.prompt}
                             </span>
                           </div>
-                          <div className="font-mono text-[11px] shrink-0 flex items-center gap-2">
+                          <div className="font-mono text-micro shrink-0 flex items-center gap-2">
                             <span className="text-emerald-600 dark:text-emerald-400">
                               gt:{s.groundTruth}
                             </span>
@@ -958,7 +958,7 @@ export function EvaluationCenterView({
                 <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   Confusion Matrix (Rows = Ground Truth, Columns = Predicted)
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
+                <p className="text-micro text-slate-500 dark:text-slate-400 mt-0.5 mb-3">
                   Blue diagonal cells count accurate predictions; red off-diagonal cells highlight which labels the model confused.
                 </p>
                 <table className="text-xs font-mono tabular-nums border-collapse">

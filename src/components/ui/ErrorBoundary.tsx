@@ -1,5 +1,6 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
+import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
+import { isChunkLoadError } from '@/utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -12,15 +13,17 @@ interface ErrorBoundaryProps {
 interface ErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  retryCount: number;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = {
     hasError: false,
     errorMessage: '',
+    retryCount: 0,
   };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
       errorMessage: error?.message || 'Unexpected rendering error.',
@@ -40,8 +43,18 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '' });
+    this.setState((prev) => ({
+      hasError: false,
+      errorMessage: '',
+      retryCount: prev.retryCount + 1,
+    }));
     this.props.onReset?.();
+  };
+
+  private handlePageReload = () => {
+    if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
   };
 
   render() {
@@ -49,6 +62,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       if (this.props.fallback) {
         return this.props.fallback;
       }
+
+      const chunkError = isChunkLoadError(this.state.errorMessage);
+      const displayMessage = chunkError
+        ? 'A newer module version is available or the server restarted briefly. Click Reload Section or Refresh Page to recover.'
+        : this.state.errorMessage;
 
       return (
         <div
@@ -63,22 +81,34 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               {this.props.title ?? 'Module recovered from a display error'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              {this.state.errorMessage}
+              {displayMessage}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={this.handleReset}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reload Section
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={this.handleReset}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reload Section
+            </button>
+            {(chunkError || this.state.retryCount >= 1) && (
+              <button
+                type="button"
+                onClick={this.handlePageReload}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh Page
+              </button>
+            )}
+          </div>
         </div>
       );
     }
 
-    return this.props.children;
+    return <Fragment key={this.state.retryCount}>{this.props.children}</Fragment>;
   }
 }
 

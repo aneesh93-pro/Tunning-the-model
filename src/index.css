@@ -44,6 +44,7 @@
     --color-warning: #D97706;
     --input: rgba(15, 23, 42, 0.14);
     --ring: #3B82F6;
+    --zai-filter-gradient: linear-gradient(135deg, hsl(192, 90%, 48%), hsl(218, 86%, 44%));
   }
 
   .dark {
@@ -67,6 +68,7 @@
     --color-warning: #F59E0B;
     --input: rgba(255, 255, 255, 0.12);
     --ring: #60A5FA;
+    --zai-filter-gradient: linear-gradient(135deg, hsl(192, 90%, 56%), hsl(218, 86%, 52%));
   }
 
   body {
@@ -88,6 +90,16 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@utility text-micro {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+
+@utility text-nano {
+  font-size: 0.625rem;
+  line-height: 0.875rem;
 }
 
 /* Custom thin technical scrollbars */

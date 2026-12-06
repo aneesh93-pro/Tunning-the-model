@@ -400,7 +400,7 @@ export function ModelComparisonView({
                               Model B: <span className="font-semibold text-blue-700 dark:text-blue-200">{row.Right}%</span>
                             </div>
                             <div
-                              className={`font-mono text-[11px] pt-0.5 border-t ${
+                              className={`font-mono text-micro pt-0.5 border-t ${
                                 isDark ? 'border-white/10' : 'border-slate-200'
                               } ${
                                 delta >= 0
@@ -646,7 +646,7 @@ export function ModelComparisonView({
                         }`}
                       >
                         {row.leftPrediction}{' '}
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-nano text-slate-400">
                           ({(row.leftConfidence * 100).toFixed(0)}%)
                         </span>
                       </td>
@@ -656,7 +656,7 @@ export function ModelComparisonView({
                         }`}
                       >
                         {row.rightPrediction}{' '}
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-nano text-slate-400">
                           ({(row.rightConfidence * 100).toFixed(0)}%)
                         </span>
                       </td>

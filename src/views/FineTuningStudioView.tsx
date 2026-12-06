@@ -426,7 +426,7 @@ export function FineTuningStudioView({
                     type="button"
                     disabled={importingFile}
                     onClick={() => studioFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-micro font-medium text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
                   >
                     <Upload className="w-3 h-3" />
                     {importingFile ? 'Importing...' : 'Import Dataset'}
@@ -469,7 +469,7 @@ export function FineTuningStudioView({
                     type="button"
                     aria-expanded={showModelWall}
                     onClick={() => setShowModelWall((v) => !v)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    className="inline-flex items-center gap-1 text-micro font-medium text-blue-600 dark:text-blue-400 hover:underline"
                   >
                     <Layers className="w-3 h-3" />
                     {showModelWall ? 'Hide Model Wall' : 'Browse Model Wall'}
@@ -561,7 +561,7 @@ export function FineTuningStudioView({
                     );
                   })}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-micro text-slate-500 dark:text-slate-400">
                   {ALL_TRAINING_METHODS.find((m) => m.id === method)?.hint} ·{' '}
                   {modelSpec.trainableLocally !== false
                     ? 'Local CPU/GPU PEFT & weight training'
@@ -613,7 +613,7 @@ export function FineTuningStudioView({
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Rank (r)
                     </label>
                     <input
@@ -626,7 +626,7 @@ export function FineTuningStudioView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Alpha
                     </label>
                     <input
@@ -639,7 +639,7 @@ export function FineTuningStudioView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Dropout
                     </label>
                     <input
@@ -653,7 +653,7 @@ export function FineTuningStudioView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                    <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                       Bias
                     </label>
                     <select
@@ -669,7 +669,7 @@ export function FineTuningStudioView({
                 </div>
 
                 <div>
-                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-2">
+                  <div className="text-micro font-medium text-slate-500 dark:text-slate-400 mb-2">
                     Architecture-Verified Target Modules ({modelSpec.architecture})
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -704,7 +704,7 @@ export function FineTuningStudioView({
             {method === 'qlora' && (
               <div className="pt-3 border-t border-slate-200 dark:border-white/[0.06] grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                  <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                     4-Bit Quantization Type
                   </label>
                   <select
@@ -717,7 +717,7 @@ export function FineTuningStudioView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                  <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                     Compute Dtype
                   </label>
                   <select
@@ -761,7 +761,7 @@ export function FineTuningStudioView({
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Learning Rate
                 </label>
                 <input
@@ -775,7 +775,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Epochs
                 </label>
                 <input
@@ -788,7 +788,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Batch Size
                 </label>
                 <input
@@ -801,7 +801,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Grad Accumulation
                 </label>
                 <input
@@ -814,7 +814,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Max Seq Length
                 </label>
                 <input
@@ -828,7 +828,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Weight Decay
                 </label>
                 <input
@@ -842,7 +842,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Warmup Ratio
                 </label>
                 <input
@@ -856,7 +856,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Random Seed
                 </label>
                 <input
@@ -867,7 +867,7 @@ export function FineTuningStudioView({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Optimizer
                 </label>
                 <select
@@ -880,7 +880,7 @@ export function FineTuningStudioView({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   LR Scheduler
                 </label>
                 <select
@@ -896,7 +896,7 @@ export function FineTuningStudioView({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-micro font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Early Stopping Patience
                 </label>
                 <input
@@ -1044,7 +1044,7 @@ export function FineTuningStudioView({
                   Training Recipes
                 </h2>
               </div>
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
                 Hover or click
               </span>
             </div>

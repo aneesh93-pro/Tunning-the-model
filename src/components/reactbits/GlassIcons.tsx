@@ -8,6 +8,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import { resolveCssVarExpression } from '@/utils/cssGradientResolver';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -626,7 +627,7 @@ export function GlassIcons({
     parallax: clamp(parallax, 0, 1),
     intro,
     colors,
-    colorKey: colors.join('|'),
+    colorKey: `${theme}|${colors.join('|')}`,
   };
   const settingsRef = useRef<InternalSettings>(settings);
   settingsRef.current = settings;
@@ -745,7 +746,12 @@ export function GlassIcons({
       }
       if (!gl || !paintContext || s.colorKey === gradientKey) return;
       gradientKey = s.colorKey;
-      gradients = s.colors.map(parseGradient);
+      const computed = window.getComputedStyle(root);
+      gradients = s.colors.map((val) =>
+        parseGradient(
+          resolveCssVarExpression(val, (name) => computed.getPropertyValue(name).trim())
+        )
+      );
       paint.width = 256;
       paint.height = Math.max(1, gradients.length);
       gradients.forEach((gradient, row) => {
@@ -1017,6 +1023,10 @@ export function GlassIcons({
   useIsomorphicLayoutEffect(() => {
     engineRef.current?.sync();
   });
+
+  useEffect(() => {
+    engineRef.current?.sync();
+  }, [theme, settings.colorKey]);
 
   const point = (index: number, event: PointerEvent<HTMLElement>) => {
     if (event.pointerType === 'touch') return;

@@ -13,8 +13,9 @@ import {
   Rocket,
   Trash2,
 } from 'lucide-react';
+import { DepotOrderButton } from '@/components/ui/depot-order-button';
 import GlassFolder from '@/components/ui/glass-folder-cards';
-import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes, formatNumber } from '../lib/utils';
@@ -134,6 +135,44 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
     URL.revokeObjectURL(url);
   };
 
+  const triggerAdapterDownload = async (m: RegisteredModelRecord) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/models/${m.id}/download`);
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok) {
+        const errText = await res.text();
+        let message = `Adapter download failed (HTTP ${res.status}).`;
+        try {
+          const parsed = JSON.parse(errText) as { error?: string };
+          if (typeof parsed?.error === 'string' && parsed.error.trim()) {
+            message = parsed.error;
+          }
+        } catch {
+          // keep clean HTTP fallback
+        }
+        throw new Error(message);
+      }
+      if (contentType.toLowerCase().includes('text/html')) {
+        throw new Error('Adapter download returned HTML instead of an archive. Please retry.');
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') ?? '';
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const fileName = match?.[1] || `${m.name}-${m.version}.zip`;
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -230,7 +269,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                     <button
                       type="button"
                       onClick={() => setBundleOpen((prev) => !prev)}
-                      className="px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-indigo-500/50 transition-colors"
+                      className="px-2.5 py-1 text-micro font-medium rounded-lg border border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-white/[0.04] text-slate-700 dark:text-slate-200 hover:border-indigo-500/50 transition-colors"
                     >
                       {bundleOpen ? 'Close Folder' : 'Open Folder'}
                     </button>
@@ -285,7 +324,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                           key={doc.id}
                           type="button"
                           onClick={() => setSelectedDocId(doc.id)}
-                          className={`px-2.5 py-1 text-[11px] font-mono rounded-md border transition-colors ${
+                          className={`px-2.5 py-1 text-micro font-mono rounded-md border transition-colors ${
                             activeDoc.id === doc.id
                               ? 'border-indigo-500 bg-indigo-600 text-white'
                               : 'border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
@@ -298,13 +337,13 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
 
                     <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-[#090B10] overflow-hidden">
                       <div className="px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.06] flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">
+                        <span className="font-mono text-micro font-medium text-slate-700 dark:text-slate-200 truncate">
                           {activeDoc.fileName} — {activeDoc.subtitle}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopySnippet(activeDoc.previewCode)}
-                          className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-indigo-500 shrink-0"
+                          className="inline-flex items-center gap-1 text-micro text-slate-500 hover:text-indigo-500 shrink-0"
                         >
                           {copiedCode ? (
                             <>
@@ -319,7 +358,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                           )}
                         </button>
                       </div>
-                      <pre className="p-3.5 text-[11px] font-mono text-slate-800 dark:text-slate-200 overflow-x-auto max-h-48">
+                      <pre className="p-3.5 text-micro font-mono text-slate-800 dark:text-slate-200 overflow-x-auto max-h-48">
                         {activeDoc.previewCode}
                       </pre>
                     </div>
@@ -343,18 +382,18 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                         <ExternalLink className="w-3.5 h-3.5" />
                         Launch Playground
                       </LiquidButton>
-                      <MetalButton
-                        type="button"
-                        variant="gold"
-                        onClick={() => {
-                          const link = document.createElement('a');
-                          link.href = `/api/models/${inspectedModel.id}/download`;
-                          link.click();
-                        }}
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Download .zip ({formatBytes(inspectedModel.adapterSizeBytes)})
-                      </MetalButton>
+                      <DepotOrderButton
+                        key={inspectedModel.id}
+                        size="sm"
+                        theme={isDark ? 'dark' : 'light'}
+                        brandMark="MINIMIND"
+                        icon={<Download className="w-3.5 h-3.5" />}
+                        label={`Export Adapter .zip (${formatBytes(inspectedModel.adapterSizeBytes)})`}
+                        doneLabel="Adapter Packaged"
+                        runningMessage={`Packaging ${inspectedModel.name} adapter bundle…`}
+                        doneMessage={`${inspectedModel.name} adapter archive packaged and download started.`}
+                        onOrder={() => void triggerAdapterDownload(inspectedModel)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -400,7 +439,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                           <div className="font-medium text-slate-900 dark:text-slate-100 group-hover:text-indigo-500 transition-colors">
                             {m.name}
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-micro text-slate-500">
                             {m.version} · {formatNumber(m.trainableParams)} params
                           </div>
                         </button>
@@ -411,7 +450,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
                         <div className="flex items-center gap-1.5">
                           <span>{m.datasetName}</span>
                           {activeDataset && m.datasetId === activeDataset.id && (
-                            <span className="rounded px-1.5 py-0.5 text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                            <span className="rounded px-1.5 py-0.5 text-nano font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400">
                               active
                             </span>
                           )}
@@ -513,7 +552,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
               <h2 className="text-base font-semibold">{selectedCard.name} — Model Card</h2>
               <span className="font-mono text-xs text-slate-500">{selectedCard.version}</span>
             </div>
-            <pre className="p-3 rounded-lg bg-slate-100 dark:bg-[#090B10] text-[11px] font-mono overflow-x-auto max-h-72">
+            <pre className="p-3 rounded-lg bg-slate-100 dark:bg-[#090B10] text-micro font-mono overflow-x-auto max-h-72">
               {JSON.stringify(selectedCard.trainingConfig, null, 2)}
             </pre>
             <div className="flex justify-end gap-2">
@@ -552,7 +591,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Send streaming inference requests directly against this registered adapter via POST /api/inference/chat:
             </p>
-            <pre className="p-3 rounded-lg bg-[#090B10] text-slate-200 text-[11px] font-mono overflow-x-auto">
+            <pre className="p-3 rounded-lg bg-[#090B10] text-slate-200 text-micro font-mono overflow-x-auto">
 {`curl -N -X POST ${window.location.origin}/api/inference/chat \\
   -H "Content-Type: application/json" \\
   -d '{"modelRef":"reg:${deployModal.id}","prompt":"I lost my debit card"}'`}

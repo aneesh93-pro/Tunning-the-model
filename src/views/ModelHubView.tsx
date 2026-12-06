@@ -14,9 +14,9 @@ import {
   Sparkles,
   SquareTerminal,
 } from 'lucide-react';
+import { DisplayText } from '@/components/ui/DisplayText';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { ModelSelectionRail } from '../components/ModelSelectionRail';
-import { DecryptedText } from '../components/reactbits/DecryptedText';
 import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIcons';
 import { SpotlightCard } from '../components/reactbits/SpotlightCard';
 import { api } from '../lib/api';
@@ -56,7 +56,7 @@ const TOOL_FILTERS: Array<{
   {
     id: 'Z.ai',
     label: 'Z.ai (GLM)',
-    color: 'linear-gradient(135deg, hsl(192, 90%, 54%), hsl(218, 86%, 48%))',
+    color: 'var(--zai-filter-gradient)',
     icon: Sparkles,
   },
 ];
@@ -286,7 +286,7 @@ export function ModelHubView({
           <h2 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
             Hugging Face Repository Validator
           </h2>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          <p className="text-micro text-slate-500 dark:text-slate-400">
             Inspect any Hugging Face repository ID to verify architecture compatibility and recommended LoRA target modules.
           </p>
         </div>
@@ -367,12 +367,9 @@ export function ModelHubView({
                     <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-blue-600 dark:text-blue-400">
                       <span>{m.provider ?? m.source}</span>
                       <span className="text-slate-400">·</span>
-                      <DecryptedText
+                      <DisplayText
                         text={m.repoId}
-                        animateOn="hover"
-                        speed={28}
-                        maxIterations={8}
-                        scrambleColor="#38BDF8"
+                        variant="repo-tag"
                       />
                     </div>
                     <h2 className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -416,7 +413,7 @@ export function ModelHubView({
                 </dl>
 
                 <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/[0.06]">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-micro text-slate-500 dark:text-slate-400">
                     LoRA Modules:{' '}
                   </span>
                   <span className="text-xs font-mono text-slate-700 dark:text-slate-300">
