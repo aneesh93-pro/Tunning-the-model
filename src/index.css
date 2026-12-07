@@ -16,6 +16,14 @@
   --color-warning: var(--warning);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-border: var(--border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
 }
 
 @layer base {
@@ -44,6 +52,14 @@
     --color-warning: #D97706;
     --input: rgba(15, 23, 42, 0.14);
     --ring: #3B82F6;
+    --card: #FFFFFF;
+    --card-foreground: #0F172A;
+    --border: rgba(15, 23, 42, 0.10);
+    --chart-1: #2563EB;
+    --chart-2: #0EA5E9;
+    --chart-3: #6366F1;
+    --chart-4: #14B8A6;
+    --chart-5: #F59E0B;
     --zai-filter-gradient: linear-gradient(135deg, hsl(192, 90%, 48%), hsl(218, 86%, 44%));
   }
 
@@ -68,6 +84,14 @@
     --color-warning: #F59E0B;
     --input: rgba(255, 255, 255, 0.12);
     --ring: #60A5FA;
+    --card: #11141C;
+    --card-foreground: #F8FAFC;
+    --border: rgba(255, 255, 255, 0.10);
+    --chart-1: #3B82F6;
+    --chart-2: #38BDF8;
+    --chart-3: #818CF8;
+    --chart-4: #2DD4BF;
+    --chart-5: #FBBF24;
     --zai-filter-gradient: linear-gradient(135deg, hsl(192, 90%, 56%), hsl(218, 86%, 52%));
   }
 
