@@ -137,7 +137,7 @@ export function TextLoop({
 
   const repeatedString = useMemo(() => {
     // Repeat enough times to saturate the entire path circumference with seamless overlap
-    return Array.from({ length: 14 }, () => unitString).join('');
+    return Array.from({ length: 10 }, () => unitString).join('');
   }, [unitString]);
 
   const resolvedFill = color ?? (ribbon ? contrastTextColor(ribbonColor) : '#F8FAFC');
@@ -185,8 +185,24 @@ export function TextLoop({
       };
     }
 
+    let visible = true;
+    const container = containerRef.current;
+    const io =
+      container && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            visible = entries.some((entry) => entry.isIntersecting);
+            if (visible) lastTime = performance.now();
+          })
+        : null;
+    if (container && io) io.observe(container);
+
+    let lastDrawTime = 0;
+
     const tick = () => {
+      if (!visible || document.hidden) return;
       const now = performance.now();
+      if (lastDrawTime > 0 && now - lastDrawTime < 30) return;
+      lastDrawTime = now;
       const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -203,6 +219,7 @@ export function TextLoop({
 
     gsap.ticker.add(tick);
     return () => {
+      io?.disconnect();
       gsap.ticker.remove(tick);
       if (scrollBoost !== 0) window.removeEventListener('scroll', onScroll);
     };

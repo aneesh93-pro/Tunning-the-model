@@ -154,7 +154,6 @@ const NAVBAR_CSS = `
 .lgn.is-dark:hover .lgn-pill{box-shadow:0 28px 60px -10px rgba(0,0,0,.92),0 0 0 1px rgba(96,165,250,.28),inset 0 1px 0 rgba(255,255,255,.26)}
 .lgn-hover{position:absolute;top:12px;height:44px;border-radius:22px;z-index:2;pointer-events:none;
   background:var(--lgn-hover-bg);box-shadow:inset 0 0 0 1px var(--lgn-hover-border);
-  -webkit-backdrop-filter:blur(10px) saturate(1.4);backdrop-filter:blur(10px) saturate(1.4);
   transition:left .24s cubic-bezier(.22,1,.36,1),width .24s cubic-bezier(.22,1,.36,1),opacity .18s ease,transform .22s ease}
 .lgn-lens{position:absolute;top:0;height:68px;border-radius:34px;z-index:2;pointer-events:none;
   box-shadow:0 12px 26px -10px rgba(15,23,42,.24)}
@@ -173,7 +172,7 @@ const NAVBAR_CSS = `
 .lgn-wing.t{top:0;height:9px}
 .lgn-wing.b{top:59px;bottom:0}
 .lgn-body{position:absolute;left:0;right:0;top:8px;height:52px;border-radius:26px;background:var(--lgn-refr-bg)}
-.lgn-band{position:absolute;left:18px;right:18px;-webkit-backdrop-filter:blur(8px) saturate(1.4);backdrop-filter:blur(8px) saturate(1.4)}
+.lgn-band{position:absolute;left:18px;right:18px}
 .lgn-band.t{top:0;height:9px;border-radius:16px 16px 10px 10px/10px 10px 7px 7px;
   --x:calc(var(--L,0px) + 18px);--y:0px;--lgn-top:linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,.08))}
 .lgn-band.b{left:16px;right:16px;top:59px;height:9px;border-radius:10px 10px 0 0/7px 7px 0 0;

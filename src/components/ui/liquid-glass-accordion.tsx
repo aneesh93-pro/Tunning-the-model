@@ -413,20 +413,26 @@ export function LiquidAccordion({
     const s = st.current;
     if (s.raf) return;
     s.last = performance.now();
+    let lastDrawAt = 0;
     const tick = (now: number) => {
+      const busy = s.moving || s.rips.length > 0 || s.sats.length > 0 || s.mouse.s > 0.01;
+      const keepAmbient = !s.reduce && !s.glc?.software;
+      if (!s.visible || (!busy && !keepAmbient)) {
+        s.raf = 0;
+        return;
+      }
+      if (!busy && lastDrawAt > 0 && now - lastDrawAt < 40) {
+        s.raf = requestAnimationFrame(tick);
+        return;
+      }
+      lastDrawAt = now;
       const { steps, dt } = computePhysicsSubSteps((now - s.last) / 1000);
       s.last = now;
       for (let i = 0; i < steps; i++) {
         step(dt, now);
       }
       draw();
-      const busy = s.moving || s.rips.length > 0 || s.sats.length > 0 || s.mouse.s > 0.01;
-      const keepAmbient = !s.reduce && !s.glc?.software;
-      if (s.visible && (busy || keepAmbient)) {
-        s.raf = requestAnimationFrame(tick);
-      } else {
-        s.raf = 0;
-      }
+      s.raf = requestAnimationFrame(tick);
     };
     s.raf = requestAnimationFrame(tick);
   }, [draw, step]);

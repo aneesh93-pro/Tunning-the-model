@@ -37,7 +37,6 @@ export function LiquidGlassLogo({
   className,
 }: LiquidGlassLogoProps) {
   const rawId = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const filterId = `lg-logo-refract-${rawId}`;
   const gradCoreId = `lg-logo-core-${rawId}`;
   const gradRingAId = `lg-logo-ringA-${rawId}`;
   const gradRingBId = `lg-logo-ringB-${rawId}`;
@@ -102,45 +101,16 @@ export function LiquidGlassLogo({
         className
       )}
     >
-      {/* Hidden SVG refraction filter & emblem gradients */}
-      <svg className="hidden" aria-hidden="true">
-        <defs>
-          <filter
-            id={filterId}
-            x="-10%"
-            y="-10%"
-            width="120%"
-            height="120%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.065 0.065"
-              numOctaves="2"
-              seed="7"
-              result="noise"
-            />
-            <feGaussianBlur in="noise" stdDeviation="1.6" result="softNoise" />
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="softNoise"
-              scale="18"
-              xChannelSelector="R"
-              yChannelSelector="B"
-              result="displaced"
-            />
-            <feGaussianBlur in="displaced" stdDeviation="0.8" />
-          </filter>
-        </defs>
-      </svg>
-
-      {/* Refractive backdrop layer */}
+      {/* Refractive backdrop layer (pure GPU compositor blur + saturate) */}
       {!isBare && (
         <>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit]"
-            style={{ backdropFilter: `url("#${filterId}") blur(12px) saturate(1.45)` }}
+            style={{
+              WebkitBackdropFilter: 'blur(12px) saturate(1.45)',
+              backdropFilter: 'blur(12px) saturate(1.45)',
+            }}
           />
           {/* Top meniscus caustic glass highlight */}
           <span

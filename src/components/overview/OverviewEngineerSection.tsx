@@ -159,6 +159,8 @@ export default function OverviewEngineerSection({
                 <img
                   src={ENGINEER_PHOTO}
                   alt="KANCHARLA ANEESH"
+                  loading="lazy"
+                  decoding="async"
                   className="w-12 h-12 rounded-full object-cover object-[center_12%] border border-slate-200 dark:border-white/[0.12] shrink-0"
                 />
                 <div className="min-w-0">

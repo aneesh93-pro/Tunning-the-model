@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
+import { computeMinFrameIntervalMs, shouldPauseAmbientRender } from '@/utils/deferredSection';
 import { detectWebGLSupport } from '../../utils/webglSupport';
 
 export type GradientASCIIShape = 'horizon' | 'pinch' | 'rise' | 'eclipse';
@@ -28,6 +29,8 @@ export interface GradientASCIIProps extends HTMLAttributes<HTMLDivElement> {
   lightMode?: boolean;
   fontFamily?: string;
   dpr?: number;
+  paused?: boolean;
+  maxFps?: number;
   className?: string;
   style?: CSSProperties;
 }
@@ -533,6 +536,8 @@ export const GradientASCII = ({
   lightMode = false,
   fontFamily = DEFAULT_FONT,
   dpr,
+  paused = false,
+  maxFps,
   className = '',
   style,
   ...rest
@@ -570,6 +575,8 @@ export const GradientASCII = ({
     lightMode,
     fontFamily: fontFamily || DEFAULT_FONT,
     dpr,
+    paused,
+    maxFps,
   };
 
   const settingsRef = useRef(settings);
@@ -684,7 +691,7 @@ export const GradientASCII = ({
           if (disposed || atlasKey !== key) return;
           if (atlas) gl.deleteTexture(atlas.texture);
           atlas = buildAtlas(gl, s.characters, s.fontFamily);
-          draw();
+          if (!settingsRef.current.paused) draw();
         },
         () => {}
       );
@@ -817,8 +824,10 @@ export const GradientASCII = ({
       const haloHeight = Math.max(1, Math.round(canvas.height / 4));
       sizeTarget(gl, haloA, haloWidth, haloHeight);
       sizeTarget(gl, haloB, haloWidth, haloHeight);
-      draw();
-      wake();
+      if (!s.paused) {
+        draw();
+        wake();
+      }
     };
 
     const updateInput = (dt: number) => {
@@ -851,9 +860,15 @@ export const GradientASCII = ({
       }
     };
 
+    let lastDraw = 0;
+
     const frame = (now: number) => {
       raf = 0;
-      if (disposed || !visible || document.hidden) return;
+      const s = settingsRef.current;
+      if (disposed || shouldPauseAmbientRender(document.hidden, visible, s.paused)) {
+        last = 0;
+        return;
+      }
       if (!ready) {
         if (!gl.isContextLost() && !linked()) {
           raf = requestAnimationFrame(frame);
@@ -866,8 +881,13 @@ export const GradientASCII = ({
         }
         ready = true;
       }
-      const s = settingsRef.current;
-      const dt = last ? clamp((now - last) / 1000, 0.001, 0.05) : 1 / 60;
+      const minInterval = computeMinFrameIntervalMs(s.maxFps);
+      if (minInterval > 0 && lastDraw > 0 && now - lastDraw < minInterval - 1) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastDraw = now;
+      const dt = last ? clamp((now - last) / 1000, 0.001, 0.08) : 1 / 30;
       last = now;
       if (!reduce) {
         time += dt * s.speed * 0.5;
@@ -888,7 +908,9 @@ export const GradientASCII = ({
     };
 
     function wake() {
-      if (!raf && !disposed && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!raf && !disposed && !shouldPauseAmbientRender(document.hidden, visible, settingsRef.current.paused)) {
+        raf = requestAnimationFrame(frame);
+      }
     }
 
     const locate = (event: PointerEvent) => {

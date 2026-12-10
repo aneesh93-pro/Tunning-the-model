@@ -67,6 +67,7 @@ function CursorProvider({
   ...props
 }: CursorProviderProps) {
   const [isActive, setIsActive] = React.useState(false);
+  const isActiveRef = React.useRef(false);
   const [isPressed, setIsPressed] = React.useState(false);
   const [isCoarse, setIsCoarse] = React.useState(false);
   const cursorPosRef = React.useRef<CursorPoint>({ x: -200, y: -200 });
@@ -74,6 +75,20 @@ function CursorProvider({
   const motionY = useMotionValue(-200);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const cursorRef = React.useRef<HTMLDivElement>(null);
+
+  const activateCursor = React.useCallback(() => {
+    if (!isActiveRef.current) {
+      isActiveRef.current = true;
+      setIsActive(true);
+    }
+  }, []);
+
+  const deactivateCursor = React.useCallback(() => {
+    if (isActiveRef.current) {
+      isActiveRef.current = false;
+      setIsActive(false);
+    }
+  }, []);
 
   React.useImperativeHandle(ref, () => containerRef.current as HTMLDivElement);
 
@@ -83,7 +98,7 @@ function CursorProvider({
 
   React.useEffect(() => {
     if (hideOnTouch && isCoarse) {
-      setIsActive(false);
+      deactivateCursor();
       return undefined;
     }
 
@@ -97,13 +112,13 @@ function CursorProvider({
       const onPointerMove = (e: PointerEvent) => {
         if (hideOnTouch && e.pointerType === 'touch') return;
         updateViewportPos(e.clientX, e.clientY);
-        setIsActive(true);
+        activateCursor();
       };
 
       const onPointerDown = (e: PointerEvent) => {
         if (hideOnTouch && e.pointerType === 'touch') return;
         updateViewportPos(e.clientX, e.clientY);
-        setIsActive(true);
+        activateCursor();
         setIsPressed(true);
       };
 
@@ -111,7 +126,7 @@ function CursorProvider({
 
       const onMouseLeave = () => {
         setIsPressed(false);
-        setIsActive(false);
+        deactivateCursor();
       };
 
       window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -147,17 +162,17 @@ function CursorProvider({
 
     const handleMouseMove = (e: MouseEvent) => {
       updateParentPos(e.clientX, e.clientY);
-      setIsActive(true);
+      activateCursor();
     };
     const handleMouseDown = (e: MouseEvent) => {
       updateParentPos(e.clientX, e.clientY);
-      setIsActive(true);
+      activateCursor();
       setIsPressed(true);
     };
     const handleMouseUp = () => setIsPressed(false);
     const handleMouseLeave = () => {
       setIsPressed(false);
-      setIsActive(false);
+      deactivateCursor();
     };
 
     parent.addEventListener('mousemove', handleMouseMove);
@@ -171,7 +186,7 @@ function CursorProvider({
       window.removeEventListener('mouseup', handleMouseUp);
       parent.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [global, hideOnTouch, isCoarse, motionX, motionY]);
+  }, [activateCursor, deactivateCursor, global, hideOnTouch, isCoarse, motionX, motionY]);
 
   return (
     <CursorContext.Provider
@@ -277,21 +292,27 @@ function Cursor({
           data-pressed={isPressed ? 'true' : 'false'}
           aria-hidden="true"
           className={cn(
-            anchor === 'tip'
-              ? '-translate-x-[2px] -translate-y-[2px]'
-              : '-translate-x-1/2 -translate-y-1/2',
-            global ? 'fixed' : 'absolute',
+            global ? 'fixed top-0 left-0' : 'absolute top-0 left-0',
             'pointer-events-none z-[9999] select-none will-change-transform',
             className,
           )}
-          style={{ top: y, left: x, ...style }}
+          style={{ x, y, ...style }}
           initial={{ scale: 0.75, opacity: 0 }}
           animate={{ scale: activeScale, opacity: 1 }}
           exit={{ scale: 0.75, opacity: 0 }}
           transition={{ duration: 0.12, ease: [0.22, 1, 0.36, 1] }}
           {...props}
         >
-          {children}
+          <span
+            className={cn(
+              'block',
+              anchor === 'tip'
+                ? '-translate-x-[2px] -translate-y-[2px]'
+                : '-translate-x-1/2 -translate-y-1/2',
+            )}
+          >
+            {children}
+          </span>
         </motion.div>
       )}
     </AnimatePresence>
@@ -394,11 +415,11 @@ function CursorFollowContent({
       data-testid="custom-cursor-follow"
       aria-hidden="true"
       className={cn(
-        global ? 'fixed' : 'absolute',
+        global ? 'fixed top-0 left-0' : 'absolute top-0 left-0',
         'pointer-events-none z-[9998] select-none will-change-transform',
         className,
       )}
-      style={{ top: springY, left: springX, ...style }}
+      style={{ x: springX, y: springY, ...style }}
       initial={{ scale: 0.85, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       exit={{ scale: 0.85, opacity: 0 }}

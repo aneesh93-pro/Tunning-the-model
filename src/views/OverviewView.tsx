@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Activity, HardDrive, Play, Upload } from 'lucide-react';
+import { DeferredSection } from '@/components/ui/DeferredSection';
 import { DisplayText } from '@/components/ui/DisplayText';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import type { OverviewResponse } from '../lib/api';
@@ -80,18 +81,7 @@ export function OverviewView({
 }: OverviewViewProps) {
   const isDark = useIsDark();
 
-  if (loading && !data) {
-    return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-64 rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#11141C]/85" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 rounded-xl bg-slate-200/80 dark:bg-[#11141C]" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const isInitialLoading = loading && !data;
 
   const stats = data?.stats;
   const hw = data?.hardware;
@@ -260,20 +250,40 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Lazy-Loaded Below-the-Fold Animation, 3D, Folder, KPI, and Chart Sections */}
-      <Suspense fallback={<SectionSkeleton heightClass="h-96" />}>
+      {/* Viewport-Deferred Below-the-Fold Animation, 3D, Folder, KPI, and Chart Sections */}
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-96"
+        fallback={<SectionSkeleton heightClass="h-96" />}
+      >
         <OverviewIntroAndWorkflows onNavigate={onNavigate} />
-      </Suspense>
+      </DeferredSection>
 
-      <Suspense fallback={<SectionSkeleton heightClass="h-[460px]" />}>
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-[460px]"
+        fallback={<SectionSkeleton heightClass="h-[460px]" />}
+      >
         <OverviewEngineerSection onNavigate={onNavigate} />
-      </Suspense>
+      </DeferredSection>
 
-      <Suspense fallback={<SectionSkeleton heightClass="h-[440px]" />}>
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-[440px]"
+        fallback={<SectionSkeleton heightClass="h-[440px]" />}
+      >
         <OverviewShowcaseSections stats={stats} onNavigate={onNavigate} />
-      </Suspense>
+      </DeferredSection>
 
-      <Suspense fallback={<SectionSkeleton heightClass="h-80" />}>
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-80"
+        fallback={<SectionSkeleton heightClass="h-80" />}
+      >
         <OverviewFoldersAndDatasetSection
           stats={stats}
           recentExperiments={recentExperiments}
@@ -285,20 +295,30 @@ export function OverviewView({
           onNavigate={onNavigate}
           onOpenPlayground={onOpenPlayground}
         />
-      </Suspense>
+      </DeferredSection>
 
-      <Suspense fallback={<SectionSkeleton heightClass="h-72" />}>
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-72"
+        fallback={<SectionSkeleton heightClass="h-72" />}
+      >
         <OverviewKpiAndModulesSection stats={stats} onNavigate={onNavigate} />
-      </Suspense>
+      </DeferredSection>
 
-      <Suspense fallback={<SectionSkeleton heightClass="h-72" />}>
+      <DeferredSection
+        rootMargin="300px 0px"
+        preloadMarginPx={300}
+        minHeightClass="h-72"
+        fallback={<SectionSkeleton heightClass="h-72" />}
+      >
         <OverviewChartsSection
           recentExperiments={recentExperiments}
           recentEvaluations={recentEvaluations}
           activityTimestamps={data?.activityTimestamps ?? []}
           onNavigate={onNavigate}
         />
-      </Suspense>
+      </DeferredSection>
 
       {/* Bottom Grid: Recent Experiments & Workspace Activity + Hardware & Saved Adapters */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -316,7 +336,13 @@ export function OverviewView({
                 View all
               </button>
             </div>
-            {recentExperiments.length === 0 ? (
+            {isInitialLoading ? (
+              <div className="p-6 space-y-2.5 animate-pulse" aria-hidden="true">
+                <div className="h-8 rounded bg-slate-100 dark:bg-white/[0.04]" />
+                <div className="h-8 rounded bg-slate-100 dark:bg-white/[0.04]" />
+                <div className="h-8 rounded bg-slate-100 dark:bg-white/[0.04]" />
+              </div>
+            ) : recentExperiments.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 No experiments have been launched yet. Configure a run in Fine-Tuning Studio.
               </div>

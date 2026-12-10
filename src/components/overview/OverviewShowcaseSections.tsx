@@ -311,7 +311,7 @@ export default function OverviewShowcaseSections({
                   shadowOpacity={0.1}
                   draggable
                   returnToOrigin
-                  detail={48}
+                  detail={32}
                   resetKey={paperResetKey}
                   onStateChange={setPaperState}
                 />

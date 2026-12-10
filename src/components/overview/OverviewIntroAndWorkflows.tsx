@@ -11,15 +11,16 @@ import {
   Target,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import { DeferredSection } from '@/components/ui/DeferredSection';
 import { DisplayText } from '@/components/ui/DisplayText';
-import {
-  LiquidAccordion,
-  type LiquidAccordionItem,
-} from '@/components/ui/liquid-glass-accordion';
+import type { LiquidAccordionItem } from '@/components/ui/liquid-glass-accordion';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { SpotlightCard } from '@/components/reactbits/SpotlightCard';
 import { useIsDark } from '@/lib/useDarkMode';
+import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import type { NavSection } from '@/views/OverviewView';
+
+const LiquidAccordion = lazyWithRetry(() => import('@/components/ui/liquid-glass-accordion'));
 
 interface OverviewIntroAndWorkflowsProps {
   onNavigate: (section: NavSection, experimentId?: string) => void;
@@ -337,65 +338,67 @@ export default function OverviewIntroAndWorkflows({
         </div>
       </SpotlightCard>
 
-      {/* Fine-Tuning & Architecture FAQ (LiquidAccordion) */}
-      <section
-        aria-labelledby="minimind-faq-heading"
-        className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-gradient-to-br from-blue-50/85 via-slate-50/90 to-cyan-50/75 dark:from-[#0C1220]/90 dark:via-[#0B0F1A]/90 dark:to-[#0A1628]/85 p-5 sm:p-7"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          <div className="lg:col-span-5 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                <HelpCircle className="w-4 h-4" />
+      {/* Fine-Tuning & Architecture FAQ (LiquidAccordion - Deferred until near viewport) */}
+      <DeferredSection rootMargin="220px 0px" preloadMarginPx={220} minHeightClass="h-[440px]">
+        <section
+          aria-labelledby="minimind-faq-heading"
+          className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-gradient-to-br from-blue-50/85 via-slate-50/90 to-cyan-50/75 dark:from-[#0C1220]/90 dark:via-[#0B0F1A]/90 dark:to-[#0A1628]/85 p-5 sm:p-7"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            <div className="lg:col-span-5 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                  <HelpCircle className="w-4 h-4" />
+                </div>
+                <span className="text-xs font-mono text-blue-600 dark:text-blue-400">
+                  Architecture &amp; Fine-Tuning Reference
+                </span>
               </div>
-              <span className="text-xs font-mono text-blue-600 dark:text-blue-400">
-                Architecture &amp; Fine-Tuning Reference
-              </span>
+
+              <h2
+                id="minimind-faq-heading"
+                className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50"
+              >
+                Frequently asked questions
+              </h2>
+
+              <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                Explore how MiniMind AI handles low-rank adapter training, dataset splitting,
+                structured hallucination audits, and standalone PyTorch PEFT exports.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <LiquidButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onNavigate('studio')}
+                >
+                  Open Fine-Tuning Studio
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </LiquidButton>
+                <LiquidButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onNavigate('evaluation')}
+                >
+                  View Evaluation Center
+                </LiquidButton>
+              </div>
             </div>
 
-            <h2
-              id="minimind-faq-heading"
-              className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50"
-            >
-              Frequently asked questions
-            </h2>
-
-            <p className="text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              Explore how MiniMind AI handles low-rank adapter training, dataset splitting,
-              structured hallucination audits, and standalone PyTorch PEFT exports.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <LiquidButton
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => onNavigate('studio')}
-              >
-                Open Fine-Tuning Studio
-                <ArrowRight className="w-3.5 h-3.5" />
-              </LiquidButton>
-              <LiquidButton
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => onNavigate('evaluation')}
-              >
-                View Evaluation Center
-              </LiquidButton>
+            <div className="lg:col-span-7">
+              <LiquidAccordion
+                items={faqItems}
+                defaultOpen={0}
+                tone={isDark ? 'dark' : 'light'}
+                headingLevel={3}
+              />
             </div>
           </div>
-
-          <div className="lg:col-span-7">
-            <LiquidAccordion
-              items={faqItems}
-              defaultOpen={0}
-              tone={isDark ? 'dark' : 'light'}
-              headingLevel={3}
-            />
-          </div>
-        </div>
-      </section>
+        </section>
+      </DeferredSection>
     </>
   );
 }

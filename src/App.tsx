@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -19,9 +19,9 @@ import {
 } from 'lucide-react';
 import { ClickSpark } from './components/reactbits/ClickSpark';
 import GradientASCII from './components/reactbits/GradientASCII';
-import { SiteFooter } from './components/SiteFooter';
-import { WelcomeIntro } from './components/WelcomeIntro';
+import { WelcomeIntro, shouldSkipIntroOnLoad } from './components/WelcomeIntro';
 import { AiOrb, orbStateFor } from '@/components/ui/ai-orb';
+import { DeferredSection } from '@/components/ui/DeferredSection';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
@@ -35,17 +35,42 @@ import {
   readStoredActiveDatasetId,
   writeStoredActiveDatasetId,
 } from './utils/datasetSelection';
-import { DatasetManagerView } from './views/DatasetManagerView';
-import { EvaluationCenterView } from './views/EvaluationCenterView';
-import { ExperimentHistoryView } from './views/ExperimentHistoryView';
-import { FineTuningStudioView } from './views/FineTuningStudioView';
-import { ModelComparisonView } from './views/ModelComparisonView';
-import { ModelHubView } from './views/ModelHubView';
-import { ModelPlaygroundView } from './views/ModelPlaygroundView';
-import { ModelRegistryView } from './views/ModelRegistryView';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { OverviewView, type NavSection } from './views/OverviewView';
-import { SettingsView } from './views/SettingsView';
-import { TrainingMonitorView } from './views/TrainingMonitorView';
+
+const SiteFooter = lazyWithRetry(() =>
+  import('./components/SiteFooter').then((m) => ({ default: m.SiteFooter }))
+);
+const DatasetManagerView = lazyWithRetry(() =>
+  import('./views/DatasetManagerView').then((m) => ({ default: m.DatasetManagerView }))
+);
+const EvaluationCenterView = lazyWithRetry(() =>
+  import('./views/EvaluationCenterView').then((m) => ({ default: m.EvaluationCenterView }))
+);
+const ExperimentHistoryView = lazyWithRetry(() =>
+  import('./views/ExperimentHistoryView').then((m) => ({ default: m.ExperimentHistoryView }))
+);
+const FineTuningStudioView = lazyWithRetry(() =>
+  import('./views/FineTuningStudioView').then((m) => ({ default: m.FineTuningStudioView }))
+);
+const ModelComparisonView = lazyWithRetry(() =>
+  import('./views/ModelComparisonView').then((m) => ({ default: m.ModelComparisonView }))
+);
+const ModelHubView = lazyWithRetry(() =>
+  import('./views/ModelHubView').then((m) => ({ default: m.ModelHubView }))
+);
+const ModelPlaygroundView = lazyWithRetry(() =>
+  import('./views/ModelPlaygroundView').then((m) => ({ default: m.ModelPlaygroundView }))
+);
+const ModelRegistryView = lazyWithRetry(() =>
+  import('./views/ModelRegistryView').then((m) => ({ default: m.ModelRegistryView }))
+);
+const SettingsView = lazyWithRetry(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const TrainingMonitorView = lazyWithRetry(() =>
+  import('./views/TrainingMonitorView').then((m) => ({ default: m.TrainingMonitorView }))
+);
 
 const NAV_ITEMS: Array<{
   id: NavSection;
@@ -91,6 +116,7 @@ export default function App() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const [importingDataset, setImportingDataset] = useState(false);
+  const [introActive, setIntroActive] = useState<boolean>(() => !shouldSkipIntroOnLoad());
   const notificationsRef = useRef<HTMLDivElement>(null);
   const headerFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -241,7 +267,7 @@ export default function App() {
         </div>
       </CursorFollow>
     </CursorProvider>
-    <WelcomeIntro theme={theme} />
+    <WelcomeIntro theme={theme} onComplete={() => setIntroActive(false)} />
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#090B10] text-slate-900 dark:text-slate-100 relative overflow-x-clip">
       {/* Global Interactive GradientASCII Horizon Background */}
       <div
@@ -271,7 +297,9 @@ export default function App() {
           clickEffect="wave"
           intro
           lightMode={theme === 'light'}
-          dpr={1.5}
+          dpr={0.75}
+          maxFps={30}
+          paused={introActive}
           className="opacity-45 dark:opacity-50"
         />
         <div className="absolute inset-x-0 top-0 h-60 bg-gradient-to-b from-[#F8FAFC]/95 via-[#F8FAFC]/70 to-transparent dark:from-[#090B10]/95 dark:via-[#090B10]/70 dark:to-transparent" />
@@ -494,124 +522,134 @@ export default function App() {
               void loadWorkspaceData(selectedDatasetId);
             }}
           >
-            {section === 'overview' && (
-              <OverviewView
-                data={overview}
-                loading={overviewLoading}
-                activeDataset={activeDataset}
-                datasets={datasets}
-                onSelectDataset={(id) => selectActiveDataset(id)}
-                onImportDataset={handleGlobalFileImport}
-                onNavigate={handleNavigate}
-                onOpenPlayground={(ref) => {
-                  setPlaygroundModelRef(ref);
-                  handleNavigate('playground');
-                }}
-              />
-            )}
-            {section === 'datasets' && (
-              <DatasetManagerView
-                selectedDatasetId={selectedDatasetId}
-                onSelectForTraining={(id) => selectActiveDataset(id || null)}
-                onDatasetsChanged={(preferredId) => void loadWorkspaceData(preferredId, true)}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'models' && (
-              <ModelHubView
-                selectedModelId={selectedModelId}
-                activeDataset={activeDataset}
-                onSelectModel={(id) => setSelectedModelId(id)}
-                onTestInPlayground={(modelId) => {
-                  setPlaygroundModelRef(`base:${modelId}`);
-                  handleNavigate('playground');
-                }}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'studio' && (
-              <FineTuningStudioView
-                initialDatasetId={selectedDatasetId}
-                onSelectDataset={(id) => selectActiveDataset(id || null)}
-                onDatasetImported={(ds) => {
-                  selectActiveDataset(ds.id);
-                  void loadWorkspaceData(ds.id, true);
-                }}
-                initialModelId={selectedModelId}
-                onSelectModel={(id) => setSelectedModelId(id)}
-                onTrainingStarted={(expId) => {
-                  void loadWorkspaceData(undefined, true);
-                  handleNavigate('monitor', expId);
-                }}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'monitor' && (
-              <TrainingMonitorView
-                activeExperimentId={activeExperimentId}
-                activeDataset={activeDataset}
-                onSelectExperiment={(id) => setActiveExperimentId(id)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'playground' && (
-              <ModelPlaygroundView
-                initialModelRef={playgroundModelRef}
-                initialDatasetId={selectedDatasetId}
-                onSelectDataset={(id) => selectActiveDataset(id || null)}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-              />
-            )}
-            {section === 'evaluation' && (
-              <EvaluationCenterView
-                initialDatasetId={selectedDatasetId}
-                onSelectDataset={(id) => selectActiveDataset(id || null)}
-                onDatasetImported={(ds) => {
-                  selectActiveDataset(ds.id);
-                  void loadWorkspaceData(ds.id, true);
-                }}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'comparison' && (
-              <ModelComparisonView
-                initialDatasetId={selectedDatasetId}
-                onSelectDataset={(id) => selectActiveDataset(id || null)}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-              />
-            )}
-            {section === 'registry' && (
-              <ModelRegistryView
-                activeDataset={activeDataset}
-                onOpenPlayground={(ref) => {
-                  setPlaygroundModelRef(ref);
-                  handleNavigate('playground');
-                }}
-                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'history' && (
-              <ExperimentHistoryView
-                activeDataset={activeDataset}
-                onOpenMonitor={(id) => handleNavigate('monitor', id)}
-                onNavigate={handleNavigate}
-              />
-            )}
-            {section === 'settings' && (
-              <SettingsView
-                theme={theme}
-                onToggleTheme={setTheme}
-                onWorkspaceUpdated={() => void loadWorkspaceData(undefined, true)}
-              />
-            )}
+            <Suspense
+              fallback={
+                <div className="h-96 rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-white/80 dark:bg-[#11141C]/80 animate-pulse" />
+              }
+            >
+              {section === 'overview' && (
+                <OverviewView
+                  data={overview}
+                  loading={overviewLoading}
+                  activeDataset={activeDataset}
+                  datasets={datasets}
+                  onSelectDataset={(id) => selectActiveDataset(id)}
+                  onImportDataset={handleGlobalFileImport}
+                  onNavigate={handleNavigate}
+                  onOpenPlayground={(ref) => {
+                    setPlaygroundModelRef(ref);
+                    handleNavigate('playground');
+                  }}
+                />
+              )}
+              {section === 'datasets' && (
+                <DatasetManagerView
+                  selectedDatasetId={selectedDatasetId}
+                  onSelectForTraining={(id) => selectActiveDataset(id || null)}
+                  onDatasetsChanged={(preferredId) => void loadWorkspaceData(preferredId, true)}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'models' && (
+                <ModelHubView
+                  selectedModelId={selectedModelId}
+                  activeDataset={activeDataset}
+                  onSelectModel={(id) => setSelectedModelId(id)}
+                  onTestInPlayground={(modelId) => {
+                    setPlaygroundModelRef(`base:${modelId}`);
+                    handleNavigate('playground');
+                  }}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'studio' && (
+                <FineTuningStudioView
+                  initialDatasetId={selectedDatasetId}
+                  onSelectDataset={(id) => selectActiveDataset(id || null)}
+                  onDatasetImported={(ds) => {
+                    selectActiveDataset(ds.id);
+                    void loadWorkspaceData(ds.id, true);
+                  }}
+                  initialModelId={selectedModelId}
+                  onSelectModel={(id) => setSelectedModelId(id)}
+                  onTrainingStarted={(expId) => {
+                    void loadWorkspaceData(undefined, true);
+                    handleNavigate('monitor', expId);
+                  }}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'monitor' && (
+                <TrainingMonitorView
+                  activeExperimentId={activeExperimentId}
+                  activeDataset={activeDataset}
+                  onSelectExperiment={(id) => setActiveExperimentId(id)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'playground' && (
+                <ModelPlaygroundView
+                  initialModelRef={playgroundModelRef}
+                  initialDatasetId={selectedDatasetId}
+                  onSelectDataset={(id) => selectActiveDataset(id || null)}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                />
+              )}
+              {section === 'evaluation' && (
+                <EvaluationCenterView
+                  initialDatasetId={selectedDatasetId}
+                  onSelectDataset={(id) => selectActiveDataset(id || null)}
+                  onDatasetImported={(ds) => {
+                    selectActiveDataset(ds.id);
+                    void loadWorkspaceData(ds.id, true);
+                  }}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'comparison' && (
+                <ModelComparisonView
+                  initialDatasetId={selectedDatasetId}
+                  onSelectDataset={(id) => selectActiveDataset(id || null)}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                />
+              )}
+              {section === 'registry' && (
+                <ModelRegistryView
+                  activeDataset={activeDataset}
+                  onOpenPlayground={(ref) => {
+                    setPlaygroundModelRef(ref);
+                    handleNavigate('playground');
+                  }}
+                  onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'history' && (
+                <ExperimentHistoryView
+                  activeDataset={activeDataset}
+                  onOpenMonitor={(id) => handleNavigate('monitor', id)}
+                  onNavigate={handleNavigate}
+                />
+              )}
+              {section === 'settings' && (
+                <SettingsView
+                  theme={theme}
+                  onToggleTheme={setTheme}
+                  onWorkspaceUpdated={() => void loadWorkspaceData(undefined, true)}
+                />
+              )}
+            </Suspense>
           </ErrorBoundary>
         </main>
 
-        {section === 'overview' && <SiteFooter onNavigate={handleNavigate} theme={theme} />}
+        {section === 'overview' && (
+          <DeferredSection rootMargin="350px 0px" preloadMarginPx={350} minHeightClass="h-[540px]">
+            <SiteFooter onNavigate={handleNavigate} theme={theme} />
+          </DeferredSection>
+        )}
 
         {/* Floating Bottom Horizontal Liquid Glass Navigation Bar */}
         <nav

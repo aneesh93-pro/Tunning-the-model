@@ -10,7 +10,7 @@ interface WelcomeIntroProps {
   onComplete?: () => void;
 }
 
-function shouldSkipIntroOnLoad(): boolean {
+export function shouldSkipIntroOnLoad(): boolean {
   if (typeof window === 'undefined') return true;
   const params = new URLSearchParams(window.location.search);
   if (params.get('autostart') === '1') return true;

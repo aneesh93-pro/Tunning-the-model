@@ -58,6 +58,9 @@ interface PaperPathData {
   creased: Float32Array;
 }
 
+const PAPER_PATH_CACHE = new Map<string, PaperPathData>();
+const MAX_PAPER_PATH_CACHE = 8;
+
 const spring = (value = 0): SpringState => ({ value, target: value, velocity: 0 });
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const finite = (value: number | undefined, fallback: number) =>
@@ -151,6 +154,18 @@ function createPaperPath(
   }
 
   const spacing = Math.sqrt((shortSide * shortSide) / count);
+  const restExclusionSq = spacing * spacing * 6;
+  const triCount = Math.floor(triangles.length / 3);
+  const triRestX = new Float32Array(triCount);
+  const triRestY = new Float32Array(triCount);
+  for (let ti = 0; ti < triCount; ti++) {
+    const t = ti * 3;
+    const a = triangles[t] * 3;
+    const b = triangles[t + 1] * 3;
+    const c = triangles[t + 2] * 3;
+    triRestX[ti] = (rest[a] + rest[b] + rest[c]) / 3;
+    triRestY[ti] = (rest[a + 1] + rest[b + 1] + rest[c + 1]) / 3;
+  }
   const thickness = shortSide * 0.008;
   const samples: Float32Array[] = [rest.slice()];
   const frameCount = 64;
@@ -185,7 +200,8 @@ function createPaperPath(
 
   function separateLayers() {
     const margin = thickness * 2;
-    for (let t = 0; t < triangles.length; t += 3) {
+    for (let ti = 0; ti < triCount; ti++) {
+      const t = ti * 3;
       const a = triangles[t] * 3;
       const b = triangles[t + 1] * 3;
       const c = triangles[t + 2] * 3;
@@ -217,24 +233,29 @@ function createPaperPath(
       const bc = bx * cx + by * cy + bz * cz;
       const determinant = bb * cc - bc * bc;
       if (determinant < 0.0000000001) continue;
+      const triCx = triRestX[ti];
+      const triCy = triRestY[ti];
       for (let p = 0; p < points.length; p += 3) {
         if (p === a || p === b || p === c) continue;
+        const px = points[p];
+        const py = points[p + 1];
+        const pz = points[p + 2];
         if (
-          points[p] < minX ||
-          points[p] > maxX ||
-          points[p + 1] < minY ||
-          points[p + 1] > maxY ||
-          points[p + 2] < minZ ||
-          points[p + 2] > maxZ
+          px < minX ||
+          px > maxX ||
+          py < minY ||
+          py > maxY ||
+          pz < minZ ||
+          pz > maxZ
         ) {
           continue;
         }
-        const rx = rest[p] - (rest[a] + rest[b] + rest[c]) / 3;
-        const ry = rest[p + 1] - (rest[a + 1] + rest[b + 1] + rest[c + 1]) / 3;
-        if (rx * rx + ry * ry < spacing * spacing * 6) continue;
-        const dx = points[p] - ax;
-        const dy = points[p + 1] - ay;
-        const dz = points[p + 2] - az;
+        const rx = rest[p] - triCx;
+        const ry = rest[p + 1] - triCy;
+        if (rx * rx + ry * ry < restExclusionSq) continue;
+        const dx = px - ax;
+        const dy = py - ay;
+        const dz = pz - az;
         const distance = dx * nx + dy * ny + dz * nz;
         const previousDistance =
           (before[p] - before[a]) * nx +
@@ -296,7 +317,7 @@ function createPaperPath(
         }
       }
       constrain(edges, 3, 1, pass % 2 !== 0);
-      if (pass === 8 || pass === 17) separateLayers();
+      if (pass === 17) separateLayers();
     }
     for (let h = 0; h < hinges.length; h += 4) {
       const a = hinges[h];
@@ -493,9 +514,9 @@ export const PaperCrumple = ({
       seed,
     ]);
     if (pathCache.current?.key !== pathKey) {
-      pathCache.current = {
-        key: pathKey,
-        value: createPaperPath(
+      let cached = PAPER_PATH_CACHE.get(pathKey);
+      if (!cached) {
+        cached = createPaperPath(
           original,
           indices,
           shortSide,
@@ -503,7 +524,16 @@ export const PaperCrumple = ({
           sharpness,
           depth,
           finite(seed, 7)
-        ),
+        );
+        if (PAPER_PATH_CACHE.size >= MAX_PAPER_PATH_CACHE) {
+          const oldest = PAPER_PATH_CACHE.keys().next().value;
+          if (oldest !== undefined) PAPER_PATH_CACHE.delete(oldest);
+        }
+        PAPER_PATH_CACHE.set(pathKey, cached);
+      }
+      pathCache.current = {
+        key: pathKey,
+        value: cached,
       };
     }
     const paperPath = pathCache.current.value;
