@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 import { mapJobRunnerToOrbState } from '@/utils/aiOrbState';
 import { pickPreferredDatasetId } from '../utils/datasetSelection';
 import { api } from '../lib/api';
@@ -326,13 +327,22 @@ export function ModelComparisonView({
       </div>
 
       {running && (
-        <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] px-4 py-3">
+        <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <AiOrb
             state="tool-result"
             size="md"
             showLabel
             label="Evaluating Model A vs Model B across identical held-out samples..."
           />
+          <div className="w-full md:w-[360px] shrink-0">
+            <RunwayLoader
+              embedded
+              compact
+              durationMs={2400}
+              statusText="Benchmarking Model A vs. Model B"
+              takeoffText="Computing deltas!"
+            />
+          </div>
         </div>
       )}
 

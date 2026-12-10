@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { HardDrive, Play, Upload } from 'lucide-react';
 import { DisplayText } from '@/components/ui/DisplayText';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 import type { OverviewResponse } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatNumber } from '../lib/utils';
@@ -81,11 +82,17 @@ export function OverviewView({
 
   if (loading && !data) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="h-44 rounded-xl bg-slate-200 dark:bg-[#11141C]" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="space-y-6">
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/88 py-12 px-4">
+          <RunwayLoader
+            embedded
+            statusText="Loading MiniMind AI workspace"
+            takeoffText="Workspace ready!"
+          />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 rounded-xl bg-slate-200 dark:bg-[#11141C]" />
+            <div key={i} className="h-28 rounded-xl bg-slate-200/80 dark:bg-[#11141C]" />
           ))}
         </div>
       </div>

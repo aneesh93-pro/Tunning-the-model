@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 import { mapExperimentStatusToOrbState } from '@/utils/aiOrbState';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
@@ -336,12 +337,12 @@ export function TrainingMonitorView({
       )}
 
       {loading && !selectedExp ? (
-        <div className="space-y-4 animate-pulse">
-          <div className="h-28 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C]" />
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="h-64 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C]" />
-            <div className="h-64 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C]" />
-          </div>
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/88 py-10 px-4">
+          <RunwayLoader
+            embedded
+            statusText="Connecting live training telemetry"
+            takeoffText="Telemetry ready!"
+          />
         </div>
       ) : !selectedExp ? (
         <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-12 text-center space-y-3">
@@ -468,23 +469,57 @@ export function TrainingMonitorView({
               </div>
             </div>
 
-            {/* Progress Bar */}
+            {/* Progress Bar / Live Training Runway */}
             <div>
               <div className="flex items-center justify-between text-xs font-mono tabular-nums mb-1.5">
                 <span className="capitalize font-medium text-blue-600 dark:text-blue-400">
                   Status: {selectedExp.status}
                 </span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  Step {selectedExp.currentStep}/{selectedExp.totalSteps} ({progressPct}%) · Epoch{' '}
+                  Step {selectedExp.currentStep}/{selectedExp.totalSteps} (
+                  {selectedExp.status === 'completed' ? '100%' : `${progressPct}%`}) · Epoch{' '}
                   {selectedExp.currentEpoch}/{selectedExp.config.epochs}
                 </span>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
-                <div
-                  className="h-full bg-blue-600 transition-all duration-200"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+              {selectedExp.status === 'preparing' ||
+              selectedExp.status === 'running' ||
+              selectedExp.status === 'paused' ||
+              selectedExp.status === 'completed' ? (
+                <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-slate-50/75 dark:bg-[#090B10]/65 px-4 py-3 mt-2">
+                  <RunwayLoader
+                    embedded
+                    compact
+                    progress={
+                      selectedExp.status === 'preparing'
+                        ? undefined
+                        : selectedExp.status === 'completed'
+                          ? 100
+                          : progressPct
+                    }
+                    paused={selectedExp.status === 'paused'}
+                    durationMs={4500}
+                    statusText={
+                      selectedExp.status === 'paused'
+                        ? 'Hold short on runway · Paused'
+                        : selectedExp.status === 'preparing'
+                          ? 'Preparing LoRA adapter for takeoff'
+                          : `Adapting weights · Step ${selectedExp.currentStep}/${selectedExp.totalSteps}`
+                    }
+                    takeoffText={
+                      selectedExp.status === 'completed'
+                        ? 'Taking off — adapter ready!'
+                        : 'Taking off — saving final adapter!'
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 transition-all duration-200"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              )}
             </div>
 
             {/* KPI Strip */}

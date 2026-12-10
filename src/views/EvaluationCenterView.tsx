@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 import { mapJobRunnerToOrbState } from '@/utils/aiOrbState';
 import {
   filterEvaluationsForDataset,
@@ -474,7 +475,7 @@ export function EvaluationCenterView({
       </div>
 
       {(running || importingFile) && (
-        <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] px-4 py-3 flex items-center justify-between">
+        <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <AiOrb
             state="tool-call"
             size="md"
@@ -485,6 +486,19 @@ export function EvaluationCenterView({
                 : 'Running held-out test inference & computing F1 / perplexity...'
             }
           />
+          <div className="w-full md:w-[360px] shrink-0">
+            <RunwayLoader
+              embedded
+              compact
+              durationMs={2400}
+              statusText={
+                importingFile
+                  ? 'Validating & splitting dataset'
+                  : 'Evaluating held-out test split'
+              }
+              takeoffText="Generating report!"
+            />
+          </div>
         </div>
       )}
 

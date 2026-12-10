@@ -17,6 +17,7 @@ import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIc
 import { DepotOrderButton } from '@/components/ui/depot-order-button';
 import GlassFolder from '@/components/ui/glass-folder-cards';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes } from '../lib/utils';
@@ -525,7 +526,14 @@ export function DatasetManagerView({
             </div>
           </div>
           {loading ? (
-            <div className="p-6 text-xs text-slate-500">Loading datasets...</div>
+            <div className="p-6">
+              <RunwayLoader
+                embedded
+                compact
+                statusText="Loading datasets"
+                takeoffText="Datasets ready!"
+              />
+            </div>
           ) : filteredDatasets.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
               {datasets.length === 0 ? 'No datasets uploaded yet.' : 'No datasets match the active filter.'}

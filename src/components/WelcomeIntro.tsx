@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
 import { DisplayText } from '@/components/ui/DisplayText';
+import { RunwayLoader } from '@/components/ui/runway-loader';
 
 interface WelcomeIntroProps {
   theme: 'dark' | 'light';
@@ -32,7 +33,7 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
 
     const timer = window.setTimeout(() => {
       dismiss();
-    }, 2800);
+    }, 2850);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
@@ -187,18 +188,15 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
               <span>LoRA &amp; QLoRA Training</span>
             </motion.div>
 
-            {/* Smooth scaleX progress bar (compositor-only) */}
-            <div
-              aria-hidden="true"
-              className={`mt-7 h-0.5 w-48 sm:w-56 overflow-hidden rounded-full ${
-                isDark ? 'bg-white/[0.08]' : 'bg-slate-200'
-              }`}
-            >
-              <motion.div
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ duration: 2.6, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full w-full origin-left bg-gradient-to-r from-blue-500 via-cyan-400 to-blue-600"
+            {/* Runway Launch Timeline */}
+            <div className="mt-6 w-full max-w-xs sm:max-w-sm">
+              <RunwayLoader
+                embedded
+                compact
+                durationMs={2200}
+                loop={false}
+                statusText="Preparing MiniMind AI Studio"
+                takeoffText="Taking off!"
               />
             </div>
 

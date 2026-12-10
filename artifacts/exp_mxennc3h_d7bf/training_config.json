@@ -1,0 +1,31 @@
+{
+  "experimentName": "lexai_pro_knowledge_base LoRA v1",
+  "description": "Supervised LoRA fine-tuning on \"lexai_pro_knowledge_base\" (41 rows, 16 attributes, raw_text format).",
+  "datasetId": "ds_mwivheck_7pdk",
+  "modelId": "qwen2.5-0.5b-instruct",
+  "method": "lora",
+  "loraR": 8,
+  "loraAlpha": 16,
+  "loraDropout": 0.05,
+  "targetModules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "bias": "none",
+  "quantizationBits": 16,
+  "quantType": "nf4",
+  "doubleQuant": true,
+  "computeDtype": "bfloat16",
+  "gradientCheckpointing": true,
+  "learningRate": 0.035,
+  "epochs": 14,
+  "batchSize": 4,
+  "gradientAccumulation": 1,
+  "maxSeqLength": 256,
+  "weightDecay": 0.005,
+  "warmupRatio": 0.1,
+  "optimizer": "adamw",
+  "scheduler": "cosine",
+  "earlyStoppingPatience": 4,
+  "seed": 42
+}
