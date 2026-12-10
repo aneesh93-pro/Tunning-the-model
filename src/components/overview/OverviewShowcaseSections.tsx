@@ -1,6 +1,7 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
 import { Box, Download, FileText, Pause, Play, RotateCcw } from 'lucide-react';
 import { LiquidButton, MetalButton } from '@/components/ui/liquid-glass-button';
+import { SplitGapHero } from '@/components/ui/split-gap-hero';
 import type {
   ModelViewerEnvironment,
   ModelViewerHandle,
@@ -18,16 +19,19 @@ import {
 } from '@/lib/minimindPaperAsset';
 import { useIsDark } from '@/lib/useDarkMode';
 import { lazyWithRetry } from '@/utils/lazyWithRetry';
+import type { NavSection } from '@/views/OverviewView';
 
 const ModelViewer = lazyWithRetry(() => import('@/components/reactbits/ModelViewer'));
 const PaperCrumple = lazyWithRetry(() => import('@/components/reactbits/PaperCrumple'));
 
 interface OverviewShowcaseSectionsProps {
   stats?: OverviewResponse['stats'];
+  onNavigate?: (section: NavSection) => void;
 }
 
 export default function OverviewShowcaseSections({
   stats,
+  onNavigate,
 }: OverviewShowcaseSectionsProps) {
   const isDark = useIsDark();
   const [releaseBehavior, setReleaseBehavior] =
@@ -58,6 +62,24 @@ export default function OverviewShowcaseSections({
 
   return (
     <>
+      {/* Split-Gap Horizon Showcase (Interactive Compute Blade & Split Headline) */}
+      <div className="rounded-2xl overflow-hidden border border-slate-200/90 dark:border-white/[0.08] shadow-sm">
+        <SplitGapHero
+          showNav={false}
+          headingLevel="h2"
+          tone={isDark ? 'dark' : 'light'}
+          height="clamp(540px, 66svh, 620px)"
+          eyebrow="LoRA · 4-Bit NF4 QLoRA Studio"
+          left="Train compact."
+          right="Verify outputs."
+          body="Customize SmolLM2, Qwen2.5, and Phi-3.5 adapters on CPU or GPU, audit outputs with structured verification, and export standalone PEFT weights."
+          ctaLabel="Launch Fine-Tuning Studio"
+          onCtaClick={() => onNavigate?.('studio')}
+          product="/minimind-slm-blade.svg"
+          productAlt="MiniMind AI SLM LoRA Compute Blade"
+        />
+      </div>
+
       {/* 3D MiniMind AI Emblem Showcase (ReactBits ModelViewer) */}
       <SpotlightCard
         spotlightColor={isDark ? 'rgba(59, 130, 246, 0.16)' : 'rgba(37, 99, 235, 0.09)'}

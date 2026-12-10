@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { LiquidGlassLogo } from '@/components/ui/liquid-glass-logo';
 import { DisplayText } from '@/components/ui/DisplayText';
-import { RunwayLoader } from '@/components/ui/runway-loader';
 
 interface WelcomeIntroProps {
   theme: 'dark' | 'light';
@@ -188,23 +187,11 @@ export function WelcomeIntro({ theme, onComplete }: WelcomeIntroProps) {
               <span>LoRA &amp; QLoRA Training</span>
             </motion.div>
 
-            {/* Runway Launch Timeline */}
-            <div className="mt-6 w-full max-w-xs sm:max-w-sm">
-              <RunwayLoader
-                embedded
-                compact
-                durationMs={2200}
-                loop={false}
-                statusText="Preparing MiniMind AI Studio"
-                takeoffText="Taking off!"
-              />
-            </div>
-
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.25, duration: 0.3 }}
-              className="mt-6"
+              className="mt-7"
             >
               <LiquidButton
                 type="button"

@@ -2,7 +2,6 @@ import { Suspense } from 'react';
 import { HardDrive, Play, Upload } from 'lucide-react';
 import { DisplayText } from '@/components/ui/DisplayText';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
-import { RunwayLoader } from '@/components/ui/runway-loader';
 import type { OverviewResponse } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatNumber } from '../lib/utils';
@@ -82,15 +81,9 @@ export function OverviewView({
 
   if (loading && !data) {
     return (
-      <div className="space-y-6">
-        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/88 py-12 px-4">
-          <RunwayLoader
-            embedded
-            statusText="Loading MiniMind AI workspace"
-            takeoffText="Workspace ready!"
-          />
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+      <div className="space-y-6 animate-pulse">
+        <div className="h-64 rounded-xl border border-slate-200/80 dark:border-white/[0.06] bg-white/85 dark:bg-[#11141C]/85" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="h-28 rounded-xl bg-slate-200/80 dark:bg-[#11141C]" />
           ))}
@@ -274,7 +267,7 @@ export function OverviewView({
       </Suspense>
 
       <Suspense fallback={<SectionSkeleton heightClass="h-[440px]" />}>
-        <OverviewShowcaseSections stats={stats} />
+        <OverviewShowcaseSections stats={stats} onNavigate={onNavigate} />
       </Suspense>
 
       <Suspense fallback={<SectionSkeleton heightClass="h-80" />}>
