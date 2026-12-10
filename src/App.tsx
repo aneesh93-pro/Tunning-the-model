@@ -29,6 +29,7 @@ import { LiquidGlassTabBar } from '@/components/ui/liquid-glass-tab-bar';
 import { Cursor, CursorFollow, CursorProvider } from '@/components/ui/cursor';
 import { api, type OverviewResponse } from './lib/api';
 import type { DatasetRecord } from './shared/types';
+import { formatRelativeActivityTime } from './utils/activityHistory';
 import {
   pickPreferredDatasetId,
   readStoredActiveDatasetId,
@@ -99,8 +100,8 @@ export default function App() {
     writeStoredActiveDatasetId(clean);
   };
 
-  const loadWorkspaceData = async (preferredDatasetId?: string | null) => {
-    if (!overview) {
+  const loadWorkspaceData = async (preferredDatasetId?: string | null, silent = false) => {
+    if (!overview && !silent) {
       setOverviewLoading(true);
     }
     try {
@@ -193,6 +194,7 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === section)?.label ?? 'Overview';
   const activeDataset =
     datasets.find((d) => d.id === selectedDatasetId) ?? datasets[0] ?? null;
+  const recentActivities = overview?.recentActivity ?? [];
   const notifications = overview?.recentExperiments.slice(0, 4) ?? [];
   const runningJobsCount =
     overview?.recentExperiments.filter((exp) => exp.status === 'running').length ?? 0;
@@ -375,10 +377,53 @@ export default function App() {
                 <Bell className="w-4 h-4" />
               </button>
               {showNotifications && (
-                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C] p-3 shadow-lg z-40">
-                  <div className="text-xs font-semibold mb-2">Recent Activity</div>
-                  {notifications.length === 0 ? (
-                    <p className="text-xs text-slate-500">No training notifications yet.</p>
+                <div
+                  data-testid="header-activity-popover"
+                  className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C] p-3 shadow-lg z-40"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold">Recent Workspace Activity</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowNotifications(false);
+                        handleNavigate('history');
+                      }}
+                      className="text-nano font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      View All
+                    </button>
+                  </div>
+                  {recentActivities.length > 0 ? (
+                    <ul className="divide-y divide-slate-200 dark:divide-white/[0.06] text-xs max-h-80 overflow-y-auto">
+                      {recentActivities.slice(0, 6).map((act) => (
+                        <li key={act.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNotifications(false);
+                              handleNavigate(
+                                act.targetSection,
+                                act.resourceType === 'experiment' ? act.resourceId : undefined
+                              );
+                            }}
+                            className="w-full text-left py-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-medium truncate">{act.label}</span>
+                              <span className="text-nano font-mono text-slate-400 shrink-0">
+                                {formatRelativeActivityTime(act.createdAt)}
+                              </span>
+                            </div>
+                            <div className="text-micro text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                              {act.detail}
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : notifications.length === 0 ? (
+                    <p className="text-xs text-slate-500">No workspace or training activity yet.</p>
                   ) : (
                     <ul className="divide-y divide-slate-200 dark:divide-white/[0.06] text-xs">
                       {notifications.map((exp) => (
@@ -468,7 +513,8 @@ export default function App() {
               <DatasetManagerView
                 selectedDatasetId={selectedDatasetId}
                 onSelectForTraining={(id) => selectActiveDataset(id || null)}
-                onDatasetsChanged={(preferredId) => void loadWorkspaceData(preferredId)}
+                onDatasetsChanged={(preferredId) => void loadWorkspaceData(preferredId, true)}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
                 onNavigate={handleNavigate}
               />
             )}
@@ -481,6 +527,7 @@ export default function App() {
                   setPlaygroundModelRef(`base:${modelId}`);
                   handleNavigate('playground');
                 }}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
                 onNavigate={handleNavigate}
               />
             )}
@@ -490,11 +537,14 @@ export default function App() {
                 onSelectDataset={(id) => selectActiveDataset(id || null)}
                 onDatasetImported={(ds) => {
                   selectActiveDataset(ds.id);
-                  void loadWorkspaceData(ds.id);
+                  void loadWorkspaceData(ds.id, true);
                 }}
                 initialModelId={selectedModelId}
                 onSelectModel={(id) => setSelectedModelId(id)}
-                onTrainingStarted={(expId) => handleNavigate('monitor', expId)}
+                onTrainingStarted={(expId) => {
+                  void loadWorkspaceData(undefined, true);
+                  handleNavigate('monitor', expId);
+                }}
                 onNavigate={handleNavigate}
               />
             )}
@@ -511,6 +561,7 @@ export default function App() {
                 initialModelRef={playgroundModelRef}
                 initialDatasetId={selectedDatasetId}
                 onSelectDataset={(id) => selectActiveDataset(id || null)}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
               />
             )}
             {section === 'evaluation' && (
@@ -519,8 +570,9 @@ export default function App() {
                 onSelectDataset={(id) => selectActiveDataset(id || null)}
                 onDatasetImported={(ds) => {
                   selectActiveDataset(ds.id);
-                  void loadWorkspaceData(ds.id);
+                  void loadWorkspaceData(ds.id, true);
                 }}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
                 onNavigate={handleNavigate}
               />
             )}
@@ -528,6 +580,7 @@ export default function App() {
               <ModelComparisonView
                 initialDatasetId={selectedDatasetId}
                 onSelectDataset={(id) => selectActiveDataset(id || null)}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
               />
             )}
             {section === 'registry' && (
@@ -537,6 +590,7 @@ export default function App() {
                   setPlaygroundModelRef(ref);
                   handleNavigate('playground');
                 }}
+                onActivityRecorded={() => void loadWorkspaceData(undefined, true)}
                 onNavigate={handleNavigate}
               />
             )}
@@ -551,7 +605,7 @@ export default function App() {
               <SettingsView
                 theme={theme}
                 onToggleTheme={setTheme}
-                onWorkspaceUpdated={loadWorkspaceData}
+                onWorkspaceUpdated={() => void loadWorkspaceData(undefined, true)}
               />
             )}
           </ErrorBoundary>

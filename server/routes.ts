@@ -50,8 +50,10 @@ import {
   evaluateBaseModelOnBundle,
 } from '../src/ml/evaluationEngine.ts';
 import { getModelById, PRETRAINED_MODELS } from '../src/ml/modelCatalog.ts';
+import { mapAuditRowToActivityItem } from '../src/utils/activityHistory.ts';
 import type {
   ComparisonModelMeta,
+  ComparisonRunRecord,
   DatasetRecord,
   EvaluationRunRecord,
   RegisteredModelRecord,
@@ -357,6 +359,50 @@ export function createApiRouter() {
     res.json(getHardwareTelemetry());
   });
 
+  function queryActivityTimestamps(): string[] {
+    const rows = db
+      .prepare(
+        `SELECT created_at AS ts FROM experiments
+         UNION ALL
+         SELECT created_at AS ts FROM evaluation_runs
+         UNION ALL
+         SELECT created_at AS ts FROM comparison_runs
+         UNION ALL
+         SELECT created_at AS ts FROM datasets
+         UNION ALL
+         SELECT created_at AS ts FROM playground_reports
+         UNION ALL
+         SELECT created_at AS ts FROM playground_conversations
+         UNION ALL
+         SELECT created_at AS ts FROM audit_logs`
+      )
+      .all() as Array<{ ts: string | null }>;
+    return rows
+      .map((r) => r.ts)
+      .filter((ts): ts is string => typeof ts === 'string' && ts.length > 0);
+  }
+
+  function queryRecentActivity(limit = 30) {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    const rows = db
+      .prepare(
+        `SELECT id, actor, action, resource_type, resource_id, detail, created_at
+         FROM audit_logs
+         ORDER BY id DESC
+         LIMIT ?`
+      )
+      .all(safeLimit) as Array<{
+      id: number;
+      actor: string;
+      action: string;
+      resource_type: string;
+      resource_id: string;
+      detail: string;
+      created_at: string;
+    }>;
+    return rows.map(mapAuditRowToActivityItem);
+  }
+
   // --- OVERVIEW & HARDWARE ---
   router.get('/overview', (_req, res) => {
     const experiments = listExperiments();
@@ -373,6 +419,26 @@ export function createApiRouter() {
       .prepare('SELECT * FROM evaluation_runs ORDER BY created_at DESC LIMIT 24')
       .all() as Record<string, unknown>[];
 
+    const pgReportCount = (
+      db.prepare('SELECT COUNT(*) as c FROM playground_reports').get() as { c: number }
+    ).c;
+    const pgConvCount = (
+      db.prepare('SELECT COUNT(*) as c FROM playground_conversations').get() as { c: number }
+    ).c;
+    const latestPgReport = db
+      .prepare(
+        'SELECT id, model_label, verdict, pass_rate, created_at FROM playground_reports ORDER BY created_at DESC LIMIT 1'
+      )
+      .get() as
+      | {
+          id: string;
+          model_label: string;
+          verdict: 'pass' | 'review' | 'fail';
+          pass_rate: number;
+          created_at: string;
+        }
+      | undefined;
+
     const avgDurationMs =
       completed.length > 0
         ? Math.round(
@@ -384,22 +450,8 @@ export function createApiRouter() {
     const mappedEvals = evalRows.map(mapEvaluationRow);
     const latestEval = mappedEvals[0] ?? null;
 
-    const activityTimestampRows = db
-      .prepare(
-        `SELECT created_at AS ts FROM experiments
-         UNION ALL
-         SELECT created_at AS ts FROM evaluation_runs
-         UNION ALL
-         SELECT created_at AS ts FROM datasets
-         UNION ALL
-         SELECT created_at AS ts FROM playground_reports
-         UNION ALL
-         SELECT created_at AS ts FROM audit_logs`
-      )
-      .all() as Array<{ ts: string | null }>;
-    const activityTimestamps = activityTimestampRows
-      .map((r) => r.ts)
-      .filter((ts): ts is string => typeof ts === 'string' && ts.length > 0);
+    const activityTimestamps = queryActivityTimestamps();
+    const recentActivity = queryRecentActivity(30);
 
     res.json({
       stats: {
@@ -426,8 +478,48 @@ export function createApiRouter() {
       recentExperiments: experiments.slice(0, 6),
       recentModels: registeredRows.slice(0, 5).map(mapRegisteredModelRow),
       recentEvaluations: mappedEvals.slice(0, 8),
+      recentActivity,
+      playgroundStats: {
+        totalReports: pgReportCount,
+        totalConversations: pgConvCount,
+        latestReport: latestPgReport
+          ? {
+              id: latestPgReport.id,
+              modelLabel: latestPgReport.model_label,
+              verdict: latestPgReport.verdict,
+              passRate: Number(latestPgReport.pass_rate),
+              createdAt: latestPgReport.created_at,
+            }
+          : null,
+      },
       activityTimestamps,
     });
+  });
+
+  // --- WORKSPACE ACTIVITY LEDGER ---
+  router.get('/activity', (req, res) => {
+    const rawLimit = Number(req.query.limit ?? 150);
+    const limit = Number.isFinite(rawLimit) ? Math.max(10, Math.min(500, Math.floor(rawLimit))) : 150;
+    const totalCount = (db.prepare('SELECT COUNT(*) as c FROM audit_logs').get() as { c: number }).c;
+    res.json({
+      items: queryRecentActivity(limit),
+      timestamps: queryActivityTimestamps(),
+      totalCount,
+    });
+  });
+
+  router.post('/activity', (req, res) => {
+    const action = String(req.body?.action ?? '').trim();
+    const resourceType = String(req.body?.resourceType ?? '').trim();
+    const resourceId = String(req.body?.resourceId ?? '').trim().slice(0, 120);
+    const detail = String(req.body?.detail ?? '').trim().slice(0, 240);
+    const allowedActions = new Set(['OPEN_BOOSTER_PACK', 'SELECT_BASE_MODEL']);
+    if (!allowedActions.has(action) || resourceType !== 'model_hub' || !resourceId || !detail) {
+      res.status(400).json({ error: 'Invalid activity payload.' });
+      return;
+    }
+    logAudit(action, resourceType, resourceId, detail);
+    res.status(201).json({ recorded: true });
   });
 
   // --- DATASETS ---
@@ -598,6 +690,12 @@ export function createApiRouter() {
       );
 
       const updated = db.prepare('SELECT * FROM datasets WHERE id = ?').get(id) as Record<string, unknown>;
+      logAudit(
+        'VALIDATE_DATASET',
+        'dataset',
+        id,
+        `Validated schema for ${String(row.name)} (${report.valid ? 'valid' : 'needs review'})`
+      );
       res.json(mapDatasetRow(updated));
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -739,6 +837,7 @@ export function createApiRouter() {
 
         const buffer = await zip.generateAsync({ type: 'nodebuffer' });
         const zipFileName = sanitizeDownloadFilename(`${id}_processed_bundle.zip`, `${id}.zip`);
+        logAudit('EXPORT_DATASET', 'dataset', id, `Exported ${zipFileName} (${split}/${format})`);
         res.setHeader('Content-Type', 'application/zip');
         res.setHeader('Content-Disposition', `attachment; filename="${zipFileName}"`);
         res.send(buffer);
@@ -788,6 +887,7 @@ export function createApiRouter() {
       }
 
       const jsonlFile = sanitizeDownloadFilename(`${id}_${fileSuffix}.jsonl`, `${id}.jsonl`);
+      logAudit('EXPORT_DATASET', 'dataset', id, `Exported ${jsonlFile} (${split}/${format})`);
       res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${jsonlFile}"`);
       res.send(rowsToJsonl(targetRows));
@@ -860,6 +960,7 @@ export function createApiRouter() {
             : undefined) ??
           catalogMatch?.architecture ??
           'transformer';
+        logAudit('VALIDATE_HF_MODEL', 'model_hub', repoId, `Validated Hugging Face model ${repoId} (${arch})`);
         res.json({
           valid: true,
           reachable: true,
@@ -876,6 +977,12 @@ export function createApiRouter() {
       // Offline/sandboxed fallback for trusted catalog models
     }
 
+    logAudit(
+      'VALIDATE_HF_MODEL',
+      'model_hub',
+      repoId,
+      `Checked Hugging Face model ${repoId} (${catalogMatch ? 'manifest match' : 'unverified'})`
+    );
     res.json({
       valid: Boolean(catalogMatch),
       reachable: false,
@@ -973,6 +1080,7 @@ export function createApiRouter() {
 
       const buffer = await zip.generateAsync({ type: 'nodebuffer' });
       const safeZipName = sanitizeDownloadFilename(`${model.name}-${model.version}.zip`, `${id}.zip`);
+      logAudit('DOWNLOAD_MODEL', 'registered_model', id, `Downloaded adapter bundle ${safeZipName}`);
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="${safeZipName}"`);
       res.send(buffer);
@@ -1301,14 +1409,69 @@ export function createApiRouter() {
         rightConfidence: rightEval.samples[i]?.confidence ?? 0,
       }));
 
-      res.json({
+      const compId = `cmp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const createdAt = new Date().toISOString();
+      const record: ComparisonRunRecord = {
+        id: compId,
+        leftModelRef,
+        leftModelLabel: leftEval.modelName,
+        rightModelRef,
+        rightModelLabel: rightEval.modelName,
+        datasetId,
+        datasetName: leftEval.datasetName,
         left: { evaluation: leftEval, meta: leftMeta },
         right: { evaluation: rightEval, meta: rightMeta },
         sampleDiffs,
-      });
+        createdAt,
+      };
+
+      db.prepare(
+        `INSERT INTO comparison_runs (
+          id, workspace_id, left_model_ref, left_model_label, right_model_ref, right_model_label,
+          dataset_id, dataset_name, payload_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        compId,
+        'ws_default',
+        leftModelRef,
+        leftEval.modelName,
+        rightModelRef,
+        rightEval.modelName,
+        datasetId,
+        leftEval.datasetName,
+        JSON.stringify(record),
+        createdAt
+      );
+
+      logAudit(
+        'RUN_COMPARISON',
+        'comparison',
+        compId,
+        `Compared ${leftEval.modelName} vs ${rightEval.modelName} on ${leftEval.datasetName}`,
+        'ml-engineer@minimind.local',
+        'ws_default',
+        createdAt
+      );
+
+      res.json(record);
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
+  });
+
+  router.get('/comparison', (_req, res) => {
+    const rows = db
+      .prepare('SELECT payload_json FROM comparison_runs ORDER BY created_at DESC LIMIT 20')
+      .all() as Array<{ payload_json: string }>;
+    const parsed: ComparisonRunRecord[] = [];
+    for (const r of rows) {
+      try {
+        parsed.push(JSON.parse(r.payload_json) as ComparisonRunRecord);
+      } catch {
+        // skip malformed stored payloads
+      }
+    }
+    res.json(parsed);
   });
 
   // --- INFERENCE & PLAYGROUND ---
@@ -1371,6 +1534,18 @@ export function createApiRouter() {
         topP: req.body?.topP,
         maxNewTokens: req.body?.maxNewTokens,
       })) {
+        if (chunk.type === 'done' && chunk.meta) {
+          const s = chunk.meta.structured;
+          const summary = s
+            ? `choice=${s.choice}, bool=${String(s.booleanValue)}, score=${s.score.toFixed(3)}`
+            : `conf=${chunk.meta.confidence ?? 'n/a'}`;
+          logAudit(
+            'PLAYGROUND_CHAT_TEST',
+            'playground_chat',
+            modelRef,
+            `Tested ${modelRef} ("${prompt.slice(0, 56)}") -> ${summary}`
+          );
+        }
         res.write(`data: ${JSON.stringify(chunk)}\n\n`);
       }
     } catch (err) {
@@ -1503,7 +1678,7 @@ export function createApiRouter() {
       .prepare('SELECT id, name, prefix, role, last_used_at, created_at FROM api_keys WHERE workspace_id = ? ORDER BY created_at DESC')
       .all('ws_default');
     const auditLogs = db
-      .prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 30')
+      .prepare('SELECT * FROM audit_logs ORDER BY id DESC LIMIT 100')
       .all();
     const gpuWorker = await getGpuWorkerHealth();
 

@@ -4,6 +4,7 @@ import { RubberSegment } from '../components/reactbits/RubberSegment';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
+import { formatActivityActionLabel } from '../utils/activityHistory';
 import type { HardwareTelemetry } from '../shared/types';
 
 interface SettingsViewProps {
@@ -80,6 +81,7 @@ export function SettingsView({
       setError(null);
       setSavedNotice('Workspace settings saved.');
       onWorkspaceUpdated();
+      await loadSettings();
       setTimeout(() => setSavedNotice(null), 2500);
     } catch (err) {
       setError((err as Error).message);
@@ -310,7 +312,12 @@ export function SettingsView({
                   <td className="py-2 px-4 text-slate-500 whitespace-nowrap">
                     {log.created_at.slice(0, 19).replace('T', ' ')}
                   </td>
-                  <td className="py-2 px-4">{log.action}</td>
+                  <td className="py-2 px-4">
+                    <div className="font-sans font-medium text-slate-800 dark:text-slate-100">
+                      {formatActivityActionLabel(log.action)}
+                    </div>
+                    <div className="text-nano text-slate-400">{log.action}</div>
+                  </td>
                   <td className="py-2 px-4">
                     {log.resource_type}/{log.resource_id}
                   </td>

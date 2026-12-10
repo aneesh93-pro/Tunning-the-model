@@ -31,12 +31,14 @@ import type { NavSection } from './OverviewView';
 interface ModelRegistryViewProps {
   activeDataset?: DatasetRecord | null;
   onOpenPlayground: (modelRef: string) => void;
+  onActivityRecorded?: () => void;
   onNavigate: (section: NavSection) => void;
 }
 
 export function ModelRegistryView({
   activeDataset,
   onOpenPlayground,
+  onActivityRecorded,
   onNavigate,
 }: ModelRegistryViewProps) {
   const isDark = useIsDark();
@@ -88,6 +90,7 @@ export function ModelRegistryView({
       setModels((prev) => prev.map((x) => (x.id === m.id ? updated : x)));
       setError(null);
       if (next === 'deployed') setDeployModal(updated);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -99,6 +102,7 @@ export function ModelRegistryView({
       await api.deleteRegisteredModel(confirmDelete.id);
       setConfirmDelete(null);
       await loadRegistry();
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
       setConfirmDelete(null);
@@ -168,6 +172,7 @@ ${JSON.stringify(m.trainingConfig, null, 2)}
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     }

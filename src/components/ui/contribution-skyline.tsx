@@ -275,7 +275,8 @@ export default function ContributionSkyline({
   const inView = useInView(rootRef, { margin: '100px' });
   const seen = useInView(rootRef, { once: true, amount: 0.25 });
   const touched = useRef(false);
-  const [end] = useState(() => endDate ?? new Date());
+  const [defaultEnd] = useState(() => new Date());
+  const end = endDate ?? defaultEnd;
   const series = useMemo(() => data ?? [], [data]);
   const [sky, setSky] = useState(defaultSkyline || (reduce && animateToSkylineOnView));
   const [w, setW] = useState(960);

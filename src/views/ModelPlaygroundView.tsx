@@ -25,6 +25,7 @@ import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { summarizePlaygroundBatchReports } from '../ml/structuredInference';
 import { mapPlaygroundToOrbState } from '@/utils/aiOrbState';
+import { formatRelativeActivityTime } from '../utils/activityHistory';
 import {
   buildPlaygroundPresetsFromDataset,
   pickPreferredDatasetId,
@@ -59,6 +60,7 @@ interface ModelPlaygroundViewProps {
   initialModelRef: string | null;
   initialDatasetId?: string | null;
   onSelectDataset?: (datasetId: string) => void;
+  onActivityRecorded?: () => void;
 }
 
 const CHOICE_PRESETS: Array<{ label: string; value: string }> = [
@@ -203,6 +205,7 @@ export function ModelPlaygroundView({
   initialModelRef,
   initialDatasetId,
   onSelectDataset,
+  onActivityRecorded,
 }: ModelPlaygroundViewProps) {
   const isDark = useIsDark();
   const [models, setModels] = useState<
@@ -488,6 +491,9 @@ export function ModelPlaygroundView({
         setActiveConvId(saved.id);
         const updatedConvs = await api.getConversations();
         setConversations(updatedConvs);
+        onActivityRecorded?.();
+      } else if (!streamHadError) {
+        onActivityRecorded?.();
       }
     } catch (err) {
       setMessages((prev) =>
@@ -517,6 +523,7 @@ export function ModelPlaygroundView({
       if (openReportTab) {
         setViewMode('report');
       }
+      onActivityRecorded?.();
     } catch (err) {
       setReportError((err as Error).message);
     } finally {
@@ -544,6 +551,7 @@ export function ModelPlaygroundView({
         setActiveReport(matchSelected ?? result.reports[0]);
       }
       setViewMode('all');
+      onActivityRecorded?.();
     } catch (err) {
       setReportError((err as Error).message);
     } finally {
@@ -965,7 +973,12 @@ export function ModelPlaygroundView({
                       }}
                       className="text-left min-w-0 flex-1 hover:text-blue-500"
                     >
-                      <div className="font-medium truncate">{c.modelLabel}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium truncate">{c.modelLabel}</span>
+                        <span className="text-nano font-mono text-slate-400 shrink-0">
+                          {formatRelativeActivityTime(c.updatedAt)}
+                        </span>
+                      </div>
                       <div className="text-micro text-slate-500 truncate">
                         {c.messages[0]?.content || 'Empty thread'}
                       </div>
@@ -1263,7 +1276,7 @@ export function ModelPlaygroundView({
                   >
                     {reports.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.modelLabel} — {(r.passRate * 100).toFixed(1)}% pass ({r.verdict.toUpperCase()})
+                        {r.modelLabel} — {(r.passRate * 100).toFixed(1)}% pass ({r.verdict.toUpperCase()}) · {formatRelativeActivityTime(r.createdAt)}
                       </option>
                     ))}
                   </select>

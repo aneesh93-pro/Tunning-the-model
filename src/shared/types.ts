@@ -383,3 +383,69 @@ export interface HardwareTelemetry {
   executionBackend: 'cpu-ts-lora-engine' | 'cuda-gpu';
   note: string;
 }
+
+export type ActivityCategory =
+  | 'testing'
+  | 'evaluation'
+  | 'comparison'
+  | 'training'
+  | 'dataset'
+  | 'model'
+  | 'workspace';
+
+export type ActivityNavTarget =
+  | 'overview'
+  | 'datasets'
+  | 'models'
+  | 'studio'
+  | 'monitor'
+  | 'playground'
+  | 'evaluation'
+  | 'comparison'
+  | 'registry'
+  | 'history'
+  | 'settings';
+
+export interface WorkspaceActivityItem {
+  id: string;
+  action: string;
+  label: string;
+  category: ActivityCategory;
+  resourceType: string;
+  resourceId: string;
+  detail: string;
+  actor: string;
+  createdAt: string;
+  targetSection: ActivityNavTarget;
+}
+
+export interface ComparisonRunRecord {
+  id: string;
+  leftModelRef: string;
+  leftModelLabel: string;
+  rightModelRef: string;
+  rightModelLabel: string;
+  datasetId: string;
+  datasetName: string;
+  left: {
+    evaluation: EvaluationRunRecord;
+    meta: ComparisonModelMeta;
+  };
+  right: {
+    evaluation: EvaluationRunRecord;
+    meta: ComparisonModelMeta;
+  };
+  sampleDiffs: Array<{
+    index: number;
+    prompt: string;
+    groundTruth: string;
+    leftPrediction: string;
+    leftCorrect: boolean;
+    leftConfidence: number;
+    rightPrediction: string;
+    rightCorrect: boolean;
+    rightConfidence: number;
+  }>;
+  createdAt: string;
+}
+

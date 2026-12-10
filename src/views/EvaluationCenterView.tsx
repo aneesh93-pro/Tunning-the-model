@@ -41,6 +41,7 @@ interface EvaluationCenterViewProps {
   initialDatasetId?: string | null;
   onSelectDataset?: (datasetId: string) => void;
   onDatasetImported?: (dataset: DatasetRecord) => void;
+  onActivityRecorded?: () => void;
   onNavigate?: (section: NavSection) => void;
 }
 
@@ -48,6 +49,7 @@ export function EvaluationCenterView({
   initialDatasetId,
   onSelectDataset,
   onDatasetImported,
+  onActivityRecorded,
   onNavigate,
 }: EvaluationCenterViewProps) {
   const isDark = useIsDark();
@@ -167,6 +169,7 @@ export function EvaluationCenterView({
       const res = await api.runEvaluation(modelToRun, targetDatasetId);
       setActiveEval(res);
       await loadData(targetDatasetId, res.id);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -190,8 +193,10 @@ export function EvaluationCenterView({
         const evalRes = await api.runEvaluation(modelToRun, created.id);
         setActiveEval(evalRes);
         await loadData(created.id, evalRes.id);
+        onActivityRecorded?.();
       } else {
         await loadData(created.id, null);
+        onActivityRecorded?.();
       }
     } catch (err) {
       setError((err as Error).message);

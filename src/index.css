@@ -2141,4 +2141,36 @@
       transition: none !important;
     }
   }
+
+  /* Foil CardPack float & ray spin keyframes */
+  .pack-float {
+    animation: pack-float 3.6s ease-in-out infinite;
+  }
+
+  .pack-rays-spin {
+    animation: pack-spin 14s linear infinite;
+  }
+
+  @keyframes pack-spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+
+  @keyframes pack-float {
+    0%,
+    100% {
+      translate: 0 -6px;
+    }
+    50% {
+      translate: 0 6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pack-float,
+    .pack-rays-spin {
+      animation: none !important;
+    }
+  }
 }

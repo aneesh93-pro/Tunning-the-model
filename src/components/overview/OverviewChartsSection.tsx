@@ -37,6 +37,8 @@ export default function OverviewChartsSection({
 }: OverviewChartsSectionProps) {
   const isDark = useIsDark();
 
+  const skylineEndDate = useMemo(() => new Date(), [activityTimestamps]);
+
   const workspaceActivitySeries = useMemo(() => {
     const mergedTimestamps = [
       ...activityTimestamps,
@@ -45,8 +47,8 @@ export default function OverviewChartsSection({
     ];
     const dedupedOrRaw =
       activityTimestamps.length > 0 ? activityTimestamps : mergedTimestamps;
-    return buildDailyActivitySeries(dedupedOrRaw);
-  }, [activityTimestamps, recentExperiments, recentEvaluations]);
+    return buildDailyActivitySeries(dedupedOrRaw, skylineEndDate);
+  }, [activityTimestamps, recentExperiments, recentEvaluations, skylineEndDate]);
 
   const evalChartData = recentEvaluations
     .slice(0, 6)
@@ -286,11 +288,12 @@ export default function OverviewChartsSection({
     >
       <ContributionSkyline
         title="Workspace Activity Skyline"
-        subtitle="Datasets, LoRA runs, evaluations & playground tests"
+        subtitle="Datasets, training runs, evaluations, comparisons & playground tests"
         data={workspaceActivitySeries}
+        endDate={skylineEndDate}
         noun={['studio event', 'studio events']}
         animateToSkylineOnView
-        emptyHint="Run training or evaluations to grow towers"
+        emptyHint="Run training, evaluations, or playground tests to grow towers"
       />
     </Suspense>
     </>

@@ -6,6 +6,7 @@ import {
 } from './apiResponse';
 import type {
   ComparisonModelMeta,
+  ComparisonRunRecord,
   DatasetRecord,
   EvaluationRunRecord,
   ExperimentRecord,
@@ -17,6 +18,7 @@ import type {
   RegisteredModelRecord,
   TrainingConfig,
   TrainingMetricPoint,
+  WorkspaceActivityItem,
 } from '../shared/types';
 
 const MAX_GET_RETRIES = 2;
@@ -81,11 +83,40 @@ export interface OverviewResponse {
   recentExperiments: ExperimentRecord[];
   recentModels: RegisteredModelRecord[];
   recentEvaluations: EvaluationRunRecord[];
+  recentActivity?: WorkspaceActivityItem[];
+  playgroundStats?: {
+    totalReports: number;
+    totalConversations: number;
+    latestReport: {
+      id: string;
+      modelLabel: string;
+      verdict: 'pass' | 'review' | 'fail';
+      passRate: number;
+      createdAt: string;
+    } | null;
+  };
   activityTimestamps?: string[];
 }
 
 export const api = {
   getOverview: () => apiFetch<OverviewResponse>('/api/overview'),
+  getActivity: (limit = 150) =>
+    apiFetch<{
+      items: WorkspaceActivityItem[];
+      timestamps: string[];
+      totalCount: number;
+    }>(`/api/activity?limit=${encodeURIComponent(String(limit))}`),
+  recordActivity: (payload: {
+    action: 'OPEN_BOOSTER_PACK' | 'SELECT_BASE_MODEL';
+    resourceType: 'model_hub';
+    resourceId: string;
+    detail: string;
+  }) =>
+    apiFetch<{ recorded: boolean }>('/api/activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
   getHardware: () => apiFetch<HardwareTelemetry>('/api/hardware'),
   getDatasets: () => apiFetch<DatasetRecord[]>('/api/datasets'),
   getDatasetDetail: (id: string) =>
@@ -207,31 +238,12 @@ export const api = {
     }),
   getEvaluations: () => apiFetch<EvaluationRunRecord[]>('/api/evaluation'),
   runComparison: (leftModelRef: string, rightModelRef: string, datasetId: string) =>
-    apiFetch<{
-      left: {
-        evaluation: EvaluationRunRecord;
-        meta: ComparisonModelMeta;
-      };
-      right: {
-        evaluation: EvaluationRunRecord;
-        meta: ComparisonModelMeta;
-      };
-      sampleDiffs: Array<{
-        index: number;
-        prompt: string;
-        groundTruth: string;
-        leftPrediction: string;
-        leftCorrect: boolean;
-        leftConfidence: number;
-        rightPrediction: string;
-        rightCorrect: boolean;
-        rightConfidence: number;
-      }>;
-    }>('/api/comparison/run', {
+    apiFetch<ComparisonRunRecord>('/api/comparison/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ leftModelRef, rightModelRef, datasetId }),
     }),
+  getComparisons: () => apiFetch<ComparisonRunRecord[]>('/api/comparison'),
 
   getInferenceModels: () =>
     apiFetch<{

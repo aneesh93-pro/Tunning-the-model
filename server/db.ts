@@ -229,6 +229,19 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS comparison_runs (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    left_model_ref TEXT NOT NULL,
+    left_model_label TEXT NOT NULL,
+    right_model_ref TEXT NOT NULL,
+    right_model_label TEXT NOT NULL,
+    dataset_id TEXT NOT NULL,
+    dataset_name TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id TEXT NOT NULL,
@@ -247,12 +260,21 @@ export function logAudit(
   resourceId: string,
   detail: string,
   actor = 'ml-engineer@minimind.local',
-  workspaceId = 'ws_default'
+  workspaceId = 'ws_default',
+  createdAt?: string
 ): void {
   db.prepare(
     `INSERT INTO audit_logs (workspace_id, actor, action, resource_type, resource_id, detail, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(workspaceId, actor, action, resourceType, resourceId, detail, new Date().toISOString());
+  ).run(
+    workspaceId,
+    actor,
+    action,
+    resourceType,
+    resourceId,
+    detail,
+    createdAt ?? new Date().toISOString()
+  );
 }
 
 function seedStarterEnvironment(): void {
@@ -490,6 +512,48 @@ function reconcileOrphanedExperimentsOnBoot(): void {
   ).run(now);
 }
 
+function backfillHistoricalActivityToAuditLogs(): void {
+  const hasConvAudit = db.prepare(
+    `SELECT 1 FROM audit_logs WHERE action IN ('PLAYGROUND_CHAT_TEST', 'SAVE_PLAYGROUND_SESSION') AND resource_id = ? LIMIT 1`
+  );
+  const convRows = db
+    .prepare(
+      `SELECT id, model_label, messages_json, updated_at, created_at FROM playground_conversations`
+    )
+    .all() as Array<{
+    id: string;
+    model_label: string;
+    messages_json: string;
+    updated_at: string;
+    created_at: string;
+  }>;
+
+  for (const row of convRows) {
+    if (hasConvAudit.get(row.id)) continue;
+    let promptSnippet = 'Structured playground chat session';
+    try {
+      const msgs = JSON.parse(row.messages_json) as Array<{ role?: string; content?: string }>;
+      const firstUser = msgs.find((m) => m.role === 'user' && m.content);
+      if (firstUser?.content) {
+        promptSnippet = `"${firstUser.content.slice(0, 64)}"`;
+      }
+    } catch {
+      // ignore malformed historical message JSON
+    }
+    logAudit(
+      'PLAYGROUND_CHAT_TEST',
+      'playground_chat',
+      row.id,
+      `Chat session on ${row.model_label} (${promptSnippet})`,
+      'ml-engineer@minimind.local',
+      'ws_default',
+      row.updated_at || row.created_at
+    );
+  }
+}
+
 seedStarterEnvironment();
 reconcileOrphanedExperimentsOnBoot();
+backfillHistoricalActivityToAuditLogs();
+
 

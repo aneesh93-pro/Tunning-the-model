@@ -15,11 +15,17 @@ import { AiOrb } from '@/components/ui/ai-orb';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { RunwayLoader } from '@/components/ui/runway-loader';
 import { mapJobRunnerToOrbState } from '@/utils/aiOrbState';
+import { formatRelativeActivityTime } from '../utils/activityHistory';
 import { pickPreferredDatasetId } from '../utils/datasetSelection';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatBytes, formatDuration, formatNumber } from '../lib/utils';
-import type { ComparisonModelMeta, DatasetRecord, EvaluationRunRecord } from '../shared/types';
+import type {
+  ComparisonModelMeta,
+  ComparisonRunRecord,
+  DatasetRecord,
+  EvaluationRunRecord,
+} from '../shared/types';
 
 const MODEL_GROUPS = [
   'Trained Adapter',
@@ -52,11 +58,13 @@ function formatDeltaPts(a: number, b: number, higherIsBetter = true): { text: st
 interface ModelComparisonViewProps {
   initialDatasetId?: string | null;
   onSelectDataset?: (datasetId: string) => void;
+  onActivityRecorded?: () => void;
 }
 
 export function ModelComparisonView({
   initialDatasetId,
   onSelectDataset,
+  onActivityRecorded,
 }: ModelComparisonViewProps) {
   const isDark = useIsDark();
   const [models, setModels] = useState<Array<{ ref: string; label: string; aiTool?: string }>>([]);
@@ -66,6 +74,8 @@ export function ModelComparisonView({
   const [datasetId, setDatasetId] = useState('');
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savedComparisons, setSavedComparisons] = useState<ComparisonRunRecord[]>([]);
+  const [selectedComparisonId, setSelectedComparisonId] = useState<string>('');
   const [comparison, setComparison] = useState<{
     left: {
       evaluation: EvaluationRunRecord;
@@ -89,10 +99,25 @@ export function ModelComparisonView({
   } | null>(null);
 
   useEffect(() => {
-    Promise.all([api.getInferenceModels(), api.getDatasets()])
-      .then(([mRes, dsList]) => {
+    Promise.all([api.getInferenceModels(), api.getDatasets(), api.getComparisons()])
+      .then(([mRes, dsList, compList]) => {
         setModels(mRes.models);
         setDatasets(dsList);
+        setSavedComparisons(compList);
+        const latest = compList[0];
+        if (latest) {
+          setComparison(latest);
+          setSelectedComparisonId(latest.id);
+          setLeftRef(latest.leftModelRef);
+          setRightRef(latest.rightModelRef);
+          if (dsList.some((d) => d.id === latest.datasetId)) {
+            setDatasetId(latest.datasetId);
+          } else {
+            const preferred = pickPreferredDatasetId(dsList, initialDatasetId);
+            if (preferred) setDatasetId(preferred);
+          }
+          return;
+        }
         const baseDefault =
           mRes.models.find((m) => m.ref.startsWith('base:'))?.ref || mRes.models[0]?.ref || '';
         const tunedDefault =
@@ -132,6 +157,9 @@ export function ModelComparisonView({
     try {
       const res = await api.runComparison(leftRef, rightRef, datasetId);
       setComparison(res);
+      setSelectedComparisonId(res.id);
+      setSavedComparisons((prev) => [res, ...prev.filter((c) => c.id !== res.id)]);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -325,6 +353,40 @@ export function ModelComparisonView({
           {running ? 'Comparing...' : 'Run Comparison'}
         </LiquidButton>
       </div>
+
+      {savedComparisons.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white/90 dark:bg-[#11141C]/88 px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+          <label
+            htmlFor="saved-comparisons-select"
+            className="text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0"
+          >
+            Saved Comparisons ({savedComparisons.length}):
+          </label>
+          <select
+            id="saved-comparisons-select"
+            aria-label="Saved Comparisons"
+            value={selectedComparisonId}
+            onChange={(e) => {
+              const found = savedComparisons.find((c) => c.id === e.target.value);
+              if (!found) return;
+              setSelectedComparisonId(found.id);
+              setComparison(found);
+              setLeftRef(found.leftModelRef);
+              setRightRef(found.rightModelRef);
+              if (datasets.some((d) => d.id === found.datasetId)) {
+                setDatasetId(found.datasetId);
+              }
+            }}
+            className="flex-1 min-w-0 px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090B10]"
+          >
+            {savedComparisons.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.leftModelLabel} vs {c.rightModelLabel} · {c.datasetName} ({formatRelativeActivityTime(c.createdAt)})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {running && (
         <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">

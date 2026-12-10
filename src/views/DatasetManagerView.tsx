@@ -34,6 +34,7 @@ interface DatasetManagerViewProps {
   selectedDatasetId?: string | null;
   onSelectForTraining: (datasetId: string) => void;
   onDatasetsChanged?: (preferredId?: string) => void;
+  onActivityRecorded?: () => void;
   onNavigate: (section: NavSection) => void;
 }
 
@@ -51,6 +52,7 @@ export function DatasetManagerView({
   selectedDatasetId: externalSelectedDatasetId,
   onSelectForTraining,
   onDatasetsChanged,
+  onActivityRecorded,
   onNavigate,
 }: DatasetManagerViewProps) {
   const isDark = useIsDark();
@@ -131,6 +133,7 @@ export function DatasetManagerView({
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -315,6 +318,7 @@ export function DatasetManagerView({
       await api.validateDataset(selected.id, buildMappingPayload());
       setNotice('Schema validation and column mapping updated.');
       await loadDatasets(selected.id);
+      onActivityRecorded?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {

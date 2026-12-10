@@ -15,12 +15,14 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { DisplayText } from '@/components/ui/DisplayText';
+import { CardPack, type PackCard } from '@/components/ui/card-pack';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import { ModelSelectionRail } from '../components/ModelSelectionRail';
 import GlassIcons, { type GlassIconsItem } from '../components/reactbits/GlassIcons';
 import { SpotlightCard } from '../components/reactbits/SpotlightCard';
 import { api } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
+import { buildCuratedModelPacks } from '../utils/cardPackMath';
 import type {
   AiToolCategory,
   DatasetRecord,
@@ -34,6 +36,7 @@ interface ModelHubViewProps {
   activeDataset?: DatasetRecord | null;
   onSelectModel: (modelId: string) => void;
   onTestInPlayground?: (modelId: string) => void;
+  onActivityRecorded?: () => void;
   onNavigate: (section: NavSection) => void;
 }
 
@@ -75,6 +78,7 @@ export function ModelHubView({
   activeDataset,
   onSelectModel,
   onTestInPlayground,
+  onActivityRecorded,
   onNavigate,
 }: ModelHubViewProps) {
   const isDark = useIsDark();
@@ -94,6 +98,8 @@ export function ModelHubView({
   } | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickedCard, setPickedCard] = useState<PackCard | null>(null);
+  const curatedPacks = useMemo(() => buildCuratedModelPacks(), []);
 
   const loadModels = async () => {
     try {
@@ -156,6 +162,7 @@ export function ModelHubView({
     try {
       const res = await api.validateHfModel(repoId);
       setValidationResult(res);
+      onActivityRecorded?.();
     } catch (err) {
       setValidationResult({
         valid: false,
@@ -230,6 +237,79 @@ export function ModelHubView({
           onNavigate('studio');
         }}
       />
+
+      {/* Interactive Foil Booster Packs — Tear & Reveal Curated SLMs */}
+      <SpotlightCard
+        spotlightColor={isDark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(37, 99, 235, 0.08)'}
+        className="p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Model Booster Packs — Tear &amp; Reveal Architectures
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Drag across the perforated foil strip—or click the pack—to reveal 5 curated models ending on a rare holo architecture. Click any dealt card to select it.
+            </p>
+          </div>
+          {pickedCard?.modelId && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span className="text-xs font-mono text-blue-600 dark:text-blue-400">
+                Selected: {pickedCard.name} ({pickedCard.no})
+              </span>
+              {onTestInPlayground && (
+                <LiquidButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onTestInPlayground(pickedCard.modelId!)}
+                >
+                  <SquareTerminal className="w-3.5 h-3.5" />
+                  Test Model
+                </LiquidButton>
+              )}
+              <LiquidButton
+                type="button"
+                size="sm"
+                variant="default"
+                onClick={() => {
+                  onSelectModel(pickedCard.modelId!);
+                  onNavigate('studio');
+                }}
+              >
+                Configure in Studio
+              </LiquidButton>
+            </div>
+          )}
+        </div>
+
+        <div className="relative h-[430px] sm:h-[480px] rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-gradient-to-b from-slate-100/95 via-slate-50/90 to-slate-200/75 dark:from-[#0E1526] dark:via-[#0A0E17] dark:to-[#07090F] overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(59,130,246,0.14),transparent_62%)] dark:bg-[radial-gradient(circle_at_50%_38%,rgba(59,130,246,0.22),transparent_62%)]"
+          />
+          <CardPack
+            packs={curatedPacks}
+            selectedModelId={selectedModelId}
+            onCardSelect={(card) => {
+              setPickedCard(card);
+              if (card.modelId) {
+                onSelectModel(card.modelId);
+                void api
+                  .recordActivity({
+                    action: 'SELECT_BASE_MODEL',
+                    resourceType: 'model_hub',
+                    resourceId: card.modelId,
+                    detail: `Selected booster pack model ${card.name} (${card.no})`,
+                  })
+                  .then(() => onActivityRecorded?.())
+                  .catch(() => undefined);
+              }
+            }}
+            className="[--pack:min(13rem,46vw)] [--card:min(10.5rem,29vw)] [--pack-y:38%] sm:[--pack-y:42%]"
+          />
+        </div>
+      </SpotlightCard>
 
       {/* AI Tool Provider Filter Bar using ReactBits GlassIcons */}
       <SpotlightCard

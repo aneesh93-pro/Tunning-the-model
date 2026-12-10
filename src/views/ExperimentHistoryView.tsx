@@ -1,9 +1,28 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Database, FlaskConical, History, Search } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Database,
+  FlaskConical,
+  History,
+  Search,
+} from 'lucide-react';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
+import { RubberSegment } from '@/components/reactbits/RubberSegment';
 import { api } from '../lib/api';
+import { useIsDark } from '../lib/useDarkMode';
 import { formatDuration, formatNumber } from '../lib/utils';
-import type { DatasetRecord, ExperimentRecord } from '../shared/types';
+import type {
+  ActivityCategory,
+  DatasetRecord,
+  ExperimentRecord,
+  WorkspaceActivityItem,
+} from '../shared/types';
+import {
+  buildActivityCategoryCounts,
+  filterActivityItems,
+  formatRelativeActivityTime,
+} from '../utils/activityHistory';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { buildDailyActivitySeries } from '../utils/skylineSeries';
 import type { NavSection } from './OverviewView';
@@ -18,12 +37,27 @@ interface ExperimentHistoryViewProps {
   onNavigate?: (section: NavSection) => void;
 }
 
+const CATEGORY_TABS: Array<{ id: 'all' | ActivityCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'testing', label: 'Testing' },
+  { id: 'evaluation', label: 'Evaluations' },
+  { id: 'comparison', label: 'Comparisons' },
+  { id: 'training', label: 'Training' },
+  { id: 'dataset', label: 'Datasets' },
+  { id: 'model', label: 'Models' },
+];
+
 export function ExperimentHistoryView({
   activeDataset,
   onOpenMonitor,
   onNavigate,
 }: ExperimentHistoryViewProps) {
+  const isDark = useIsDark();
   const [experiments, setExperiments] = useState<ExperimentRecord[]>([]);
+  const [activityItems, setActivityItems] = useState<WorkspaceActivityItem[]>([]);
+  const [activityTimestamps, setActivityTimestamps] = useState<string[]>([]);
+  const [skylineScope, setSkylineScope] = useState<'all' | 'training'>('all');
+  const [activityCategory, setActivityCategory] = useState<'all' | ActivityCategory>('all');
   const [query, setQuery] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('all');
   const [onlyActiveDataset, setOnlyActiveDataset] = useState(false);
@@ -31,10 +65,11 @@ export function ExperimentHistoryView({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .getExperiments()
-      .then((list) => {
+    Promise.all([api.getExperiments(), api.getActivity(250)])
+      .then(([list, activityRes]) => {
         setExperiments(list);
+        setActivityItems(activityRes.items);
+        setActivityTimestamps(activityRes.timestamps);
         setError(null);
       })
       .catch((err) => setError((err as Error).message));
@@ -52,9 +87,33 @@ export function ExperimentHistoryView({
     return matchesQuery && matchesMethod && matchesDataset;
   });
 
-  const dailyExperimentSeries = useMemo(
-    () => buildDailyActivitySeries(experiments.map((exp) => exp.createdAt)),
-    [experiments]
+  const skylineEndDate = useMemo(
+    () => new Date(),
+    [activityTimestamps, experiments, skylineScope]
+  );
+
+  const skylineSeries = useMemo(() => {
+    if (skylineScope === 'training') {
+      return buildDailyActivitySeries(
+        experiments.map((exp) => exp.createdAt),
+        skylineEndDate
+      );
+    }
+    const source =
+      activityTimestamps.length > 0
+        ? activityTimestamps
+        : experiments.map((exp) => exp.createdAt);
+    return buildDailyActivitySeries(source, skylineEndDate);
+  }, [skylineScope, activityTimestamps, experiments, skylineEndDate]);
+
+  const categoryCounts = useMemo(
+    () => buildActivityCategoryCounts(activityItems),
+    [activityItems]
+  );
+
+  const filteredActivity = useMemo(
+    () => filterActivityItems(activityItems, activityCategory, query),
+    [activityItems, activityCategory, query]
   );
 
   return (
@@ -62,10 +121,10 @@ export function ExperimentHistoryView({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-50">
-            Experiment History
+            Workspace Activity &amp; Experiment History
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Full reproducible ledger of training runs, seeds, hyperparameter configs, and final losses.
+            Complete persisted ledger of Playground tests, evaluations, comparisons, datasets, models, and reproducible training runs.
           </p>
         </div>
 
@@ -90,7 +149,7 @@ export function ExperimentHistoryView({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search experiments..."
+              placeholder="Search activity & runs..."
               className="pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#11141C]"
             />
           </div>
@@ -115,23 +174,59 @@ export function ExperimentHistoryView({
         </div>
       )}
 
-      <Suspense
-        fallback={
-          <div
-            className="h-[310px] rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-white/60 dark:bg-[#11141C]/60 animate-pulse"
-            aria-hidden="true"
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Skyline Scope
+          </span>
+          <RubberSegment
+            aria-label="History skyline scope"
+            value={skylineScope}
+            size="sm"
+            equalSlots={false}
+            trackColor={isDark ? '#171B26' : '#E2E8F0'}
+            thumbColor="#2563EB"
+            textColor={isDark ? '#94A3B8' : '#475569'}
+            activeTextColor="#FFFFFF"
+            onChange={(val) => setSkylineScope(val as 'all' | 'training')}
+            items={[
+              { value: 'all', label: 'All Workspace Activity' },
+              { value: 'training', label: 'Training Runs Only' },
+            ]}
           />
-        }
-      >
-        <ContributionSkyline
-          title="Training Run Cadence"
-          subtitle="Daily fine-tuning runs logged to the reproducible experiment ledger"
-          data={dailyExperimentSeries}
-          noun={['training run', 'training runs']}
-          animateToSkylineOnView
-          emptyHint="Launch a training run in Fine-Tuning Studio"
-        />
-      </Suspense>
+        </div>
+
+        <Suspense
+          fallback={
+            <div
+              className="h-[310px] rounded-xl border border-slate-200/70 dark:border-white/[0.06] bg-white/60 dark:bg-[#11141C]/60 animate-pulse"
+              aria-hidden="true"
+            />
+          }
+        >
+          <ContributionSkyline
+            title={
+              skylineScope === 'all'
+                ? 'Workspace Activity Skyline'
+                : 'Training Run Cadence'
+            }
+            subtitle={
+              skylineScope === 'all'
+                ? 'Playground tests, evaluations, comparisons, datasets, and training runs'
+                : 'Daily fine-tuning runs logged to the reproducible experiment ledger'
+            }
+            data={skylineSeries}
+            endDate={skylineEndDate}
+            noun={
+              skylineScope === 'all'
+                ? ['studio event', 'studio events']
+                : ['training run', 'training runs']
+            }
+            animateToSkylineOnView
+            emptyHint="Run Playground tests, evaluations, or training runs to grow towers"
+          />
+        </Suspense>
+      </div>
 
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] p-12 text-center space-y-3">
@@ -256,6 +351,105 @@ export function ExperimentHistoryView({
           </div>
         </div>
       )}
+
+      {/* Full Persisted Workspace Activity Timeline */}
+      <div
+        data-testid="history-activity-timeline"
+        className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-blue-500" />
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                All Persisted Activity Timeline ({filteredActivity.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Every Playground chat/diagnostic test, evaluation, model comparison, dataset import, and training action saved in workspace history.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CATEGORY_TABS.map((tab) => {
+              const count = categoryCounts[tab.id];
+              const active = activityCategory === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActivityCategory(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-micro font-medium border transition-colors ${
+                    active
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                  }`}
+                >
+                  {tab.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filteredActivity.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            No recorded activity matches this filter.
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-[420px]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 dark:border-white/[0.06] bg-slate-50 dark:bg-[#090B10] text-slate-500 sticky top-0">
+                <tr>
+                  <th className="py-2.5 px-4 font-medium">When</th>
+                  <th className="py-2.5 px-4 font-medium">Category</th>
+                  <th className="py-2.5 px-4 font-medium">Activity</th>
+                  <th className="py-2.5 px-4 font-medium">Details</th>
+                  <th className="py-2.5 px-4 font-medium text-right">Open</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                {filteredActivity.slice(0, 100).map((item) => (
+                  <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                      <div>{formatRelativeActivityTime(item.createdAt)}</div>
+                      <div className="text-nano text-slate-400">
+                        {item.createdAt.slice(0, 19).replace('T', ' ')}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4">
+                      <span className="rounded px-1.5 py-0.5 text-nano font-mono uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        {item.category}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      {item.label}
+                    </td>
+                    <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 max-w-md truncate" title={item.detail}>
+                      {item.detail}
+                    </td>
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      {onNavigate && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            item.resourceType === 'experiment'
+                              ? onOpenMonitor(item.resourceId)
+                              : onNavigate(item.targetSection)
+                          }
+                          className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                        >
+                          View
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

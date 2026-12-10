@@ -1,11 +1,12 @@
 import { Suspense } from 'react';
-import { HardDrive, Play, Upload } from 'lucide-react';
+import { Activity, HardDrive, Play, Upload } from 'lucide-react';
 import { DisplayText } from '@/components/ui/DisplayText';
 import { LiquidButton } from '@/components/ui/liquid-glass-button';
 import type { OverviewResponse } from '../lib/api';
 import { useIsDark } from '../lib/useDarkMode';
 import { formatNumber } from '../lib/utils';
 import type { DatasetRecord } from '../shared/types';
+import { formatRelativeActivityTime } from '../utils/activityHistory';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 const DotGrid = lazyWithRetry(() =>
@@ -97,6 +98,8 @@ export function OverviewView({
   const recentExperiments = data?.recentExperiments ?? [];
   const recentModels = data?.recentModels ?? [];
   const recentEvaluations = data?.recentEvaluations ?? [];
+  const recentActivity = data?.recentActivity ?? [];
+  const playgroundStats = data?.playgroundStats;
 
   const ramUsedGb = hw
     ? Math.max(0, Number((hw.totalMemoryGb - hw.freeMemoryGb).toFixed(2)))
@@ -297,75 +300,144 @@ export function OverviewView({
         />
       </Suspense>
 
-      {/* Bottom Grid: Recent Experiments, Recent Models & Hardware Telemetry */}
+      {/* Bottom Grid: Recent Experiments & Workspace Activity + Hardware & Saved Adapters */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Recent Experiments
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('history')}
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              View all
-            </button>
-          </div>
-          {recentExperiments.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              No experiments have been launched yet. Configure a run in Fine-Tuning Studio.
+        <div className="lg:col-span-2 space-y-6">
+          <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Recent Experiments
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('history')}
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                View all
+              </button>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-slate-200 dark:border-white/[0.06] text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="py-2.5 px-4 font-medium">Experiment</th>
-                    <th className="py-2.5 px-4 font-medium">Model</th>
-                    <th className="py-2.5 px-4 font-medium">Method</th>
-                    <th className="py-2.5 px-4 font-medium">Status</th>
-                    <th className="py-2.5 px-4 font-medium text-right">Loss</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
-                  {recentExperiments.map((exp) => (
-                    <tr
-                      key={exp.id}
-                      onClick={() => onNavigate('monitor', exp.id)}
-                      className="hover:bg-slate-50 dark:hover:bg-white/[0.02] cursor-pointer"
-                    >
-                      <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100">
-                        {exp.name}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
-                        {exp.modelName}
-                      </td>
-                      <td className="py-2.5 px-4 font-mono uppercase text-slate-600 dark:text-slate-300">
-                        {exp.method}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <span
-                          className={
-                            exp.status === 'completed'
-                              ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                              : exp.status === 'failed'
-                                ? 'text-red-600 dark:text-red-400 font-medium'
-                                : 'text-blue-600 dark:text-blue-400 font-medium'
-                          }
-                        >
-                          {exp.status}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                        {exp.trainLoss !== null ? exp.trainLoss.toFixed(4) : '—'}
-                      </td>
+            {recentExperiments.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                No experiments have been launched yet. Configure a run in Fine-Tuning Studio.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 dark:border-white/[0.06] text-slate-500 dark:text-slate-400">
+                    <tr>
+                      <th className="py-2.5 px-4 font-medium">Experiment</th>
+                      <th className="py-2.5 px-4 font-medium">Model</th>
+                      <th className="py-2.5 px-4 font-medium">Method</th>
+                      <th className="py-2.5 px-4 font-medium">Status</th>
+                      <th className="py-2.5 px-4 font-medium text-right">Loss</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                    {recentExperiments.map((exp) => (
+                      <tr
+                        key={exp.id}
+                        onClick={() => onNavigate('monitor', exp.id)}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[0.02] cursor-pointer"
+                      >
+                        <td className="py-2.5 px-4 font-medium text-slate-900 dark:text-slate-100">
+                          {exp.name}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
+                          {exp.modelName}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono uppercase text-slate-600 dark:text-slate-300">
+                          {exp.method}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={
+                              exp.status === 'completed'
+                                ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                                : exp.status === 'failed'
+                                  ? 'text-red-600 dark:text-red-400 font-medium'
+                                  : 'text-blue-600 dark:text-blue-400 font-medium'
+                            }
+                          >
+                            {exp.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                          {exp.trainLoss !== null ? exp.trainLoss.toFixed(4) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div
+            data-testid="overview-recent-activity"
+            className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#11141C] overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-blue-500" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Recent Workspace &amp; Testing Activity
+                </h2>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                {playgroundStats && (
+                  <span className="font-mono text-micro text-slate-500 dark:text-slate-400">
+                    {playgroundStats.totalReports} reports · {playgroundStats.totalConversations} chats
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('history')}
+                  className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Full timeline
+                </button>
+              </div>
             </div>
-          )}
+            {recentActivity.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                No workspace actions logged yet. Run a Playground chat test, evaluation, or training job to populate history.
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-200 dark:divide-white/[0.06]">
+                {recentActivity.slice(0, 8).map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onNavigate(
+                          item.targetSection,
+                          item.resourceType === 'experiment' ? item.resourceId : undefined
+                        )
+                      }
+                      className="w-full px-5 py-3 text-left flex items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded px-1.5 py-0.5 text-nano font-mono uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                            {item.category}
+                          </span>
+                          <span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {item.label}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-micro text-slate-500 dark:text-slate-400 truncate">
+                          {item.detail}
+                        </p>
+                      </div>
+                      <span className="text-micro font-mono tabular-nums text-slate-400 shrink-0">
+                        {formatRelativeActivityTime(item.createdAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4">
